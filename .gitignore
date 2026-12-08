@@ -1,0 +1,11 @@
+.dart_tool/
+build/
+.packages
+pubspec_overrides.yaml
+*.iml
+.idea/
+.DS_Store
+node_modules/
+coverage/
+# local benchmark output
+bench/out/

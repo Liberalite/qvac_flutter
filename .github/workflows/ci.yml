@@ -1,0 +1,61 @@
+name: ci
+
+# Linux only on pushes and pull requests, to keep Actions minutes low.
+# Run the macOS and Windows matrix by hand from the Actions tab.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      all_platforms:
+        description: Also run the Dart tests on macOS and Windows
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  dart:
+    name: dart (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ (github.event_name == 'workflow_dispatch' && inputs.all_platforms) && fromJSON('["ubuntu-latest","macos-latest","windows-latest"]') || fromJSON('["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: dart analyze packages/qvac
+      - run: dart test -x live
+        working-directory: packages/qvac
+
+  flutter:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze packages/qvac_flutter
+      - run: flutter test
+        working-directory: packages/qvac_flutter
+      - run: flutter test
+        working-directory: packages/qvac_flutter/example
+      - run: flutter build web
+        working-directory: packages/qvac_flutter/example
+
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Contract files match their checksums
+        working-directory: contract/0.26.0
+        run: sha256sum --check SHA256SUMS

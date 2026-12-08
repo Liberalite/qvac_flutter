@@ -1,0 +1,88 @@
+# Roadmap
+
+The goal: one Dart API that runs QVAC on device on macOS, Windows, Linux, Android and iOS, and through a server on the web, with the same `bare-rpc` client everywhere.
+
+Sizes are rough estimates for one engineer, not measurements. Each phase ends with a test that a reviewer can run.
+
+```mermaid
+flowchart LR
+  P0["Phase 0<br/>Dart wire client<br/>desktop worker host<br/>server client<br/>Flutter example<br/><b>done</b>"] --> P1["Phase 1<br/>Desktop production<br/>2 to 3 weeks"]
+  P1 --> P2["Phase 2<br/>Android<br/>2 to 3 weeks"]
+  P1 --> P3["Phase 3<br/>iOS<br/>3 to 4 weeks"]
+  P2 --> P5["Phase 5<br/>pub.dev 1.0<br/>1 week"]
+  P3 --> P5
+  P4["Phase 4<br/>Web in-browser<br/>research"] -.-> P5
+```
+
+## The one idea that makes mobile cheap
+
+On Android and iOS the worker runs inside the app through **Bare Kit**, which hands the host an IPC byte stream. If the native side of the plugin does nothing but **pipe those bytes to Dart**, the Dart `bare-rpc` and `bare-stow` code from phase 0 runs unchanged on every platform:
+
+```mermaid
+flowchart LR
+  subgraph dart["Dart (same code on every platform)"]
+    C["QvacClient"] --> R["RpcClient + stow framing"]
+  end
+  R -- "desktop: loopback socket" --> D["Bare process (bridge.mjs)"]
+  R -- "Android: byte pipe over a platform channel" --> A["Kotlin: Bare Kit worklet IPC"]
+  R -- "iOS: byte pipe over a platform channel" --> I["Swift: bare-kit-swift worklet IPC"]
+  D --> W["QVAC worker"]
+  A --> W
+  I --> W
+```
+
+The native code stays small: start the worklet, move bytes, stop it. Types, streaming, cancellation and errors live once, in Dart.
+
+## Phase 0: done (2026-12-08)
+
+- [x] compact-encoding, bare-rpc and bare-stow in pure Dart, byte-checked against Holepunch's JS libraries
+- [x] `QvacWorker`: start the QVAC worker in Bare from Dart, with no Node.js or HTTP
+- [x] `QvacClient`: load, complete (streaming, cancel), embed, unload, heartbeat, plus raw access to all 54 methods
+- [x] `QvacServerClient` for `qvac serve --openai`, web-safe
+- [x] `qvac_flutter`: chat backends, `QvacChatController`, example app that builds for macOS and web
+- [x] Pinned runtime installer, contract snapshot with checksums, live tests against the real worker
+
+## Phase 1: desktop production
+
+| Step | Why |
+|---|---|
+| Generate typed Dart from `contract/<version>` (requests, responses, events, model constants, error codes) | the official clients are generated the same way; ends hand-written payloads |
+| Bundle Bare, the worker and its addons inside the app (`qvac bundle sdk`, or a Dart build hook) | no npm on users' machines; App Sandbox and notarization on macOS |
+| `loadModel` with progress, registry downloads, `assessModelFit` before a download | real first-run experience on a phone-sized disk |
+| Duplex methods: `transcribeStream`, `textToSpeechStream` (needs `create_bidirectional_stream` in `RpcClient`) | voice in and out |
+| CI on macOS, Windows and Linux with a tiny model, cached | proves the "same code path" rows of the README table |
+
+Exit test: a signed macOS app and a Windows build download a model, chat, transcribe and speak, with no runtime installed beforehand.
+
+## Phase 2: Android
+
+| Step | Notes |
+|---|---|
+| Start the worker with Bare Kit for Android from a small Kotlin plugin | Tether already ships Bare Kit, the worker and its addons in `io.tether:qvac-sdk-android-*` archives (arm64-v8a, API 29+) |
+| Pipe the worklet's IPC bytes to Dart (`BasicMessageChannel` with binary codec, or an FFI ring buffer if throughput needs it) | Dart `RpcClient` and stow framing reused as is |
+| First check: does the official AAR expose its IPC stream, or only its Kotlin client? | if only the client: fall back to raw-JSON calls through the Kotlin SDK, still one Dart API |
+| `abiFilters` arm64-v8a, model storage under the app's files dir, background and resume (`suspend` / `resume` methods) | QVAC needs a real phone: no emulators |
+
+Exit test: a Pixel-class phone loads a 1B model and streams a chat from the same example app.
+
+## Phase 3: iOS
+
+| Step | Notes |
+|---|---|
+| Embed bare-kit-swift (2.5.0 or newer) and the worker bundle and addons, as QVAC's Expo plugin does (`ios/QvacBareKit`) | JavaScriptCore by default, so any Apple account can sign; V8 needs an extra entitlement |
+| Same byte pipe to Dart over a platform channel | |
+| iOS 17 minimum, Metal, memory limits, model storage outside iCloud backup | |
+
+Exit test: an iPhone runs the example app on device, signed with a free Apple account.
+
+## Phase 4: web, in the browser
+
+QVAC has no browser runtime today; the server route already works. Running in the browser would mean a WebGPU or WebAssembly build of the engines and a worker port to Web Workers. That is a question for the QVAC team rather than for this plugin. A spike would measure one small model's speed in a WebGPU llama.cpp build against the same prompts as [BENCHMARKS.md](BENCHMARKS.md).
+
+## Phase 5: 1.0 on pub.dev
+
+Federated plugin layout (`qvac_flutter`, `_platform_interface`, `_android`, `_ios`, desktop), API docs, an example per capability, versioning that follows the QVAC SDK (a contract change is a minor version here), and a compatibility table per SDK release.
+
+## Not in scope
+
+Changing QVAC itself, fine-tuning UIs, P2P model sharing (it works inside the worker already; it needs no Dart code).

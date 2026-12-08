@@ -1,0 +1,50 @@
+# Benchmarks
+
+All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine. They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet.
+
+**Machine:** Apple M5 Max, 128 GB, macOS 26.7.3. **Software:** QVAC SDK 0.26.0, `@qvac/cli` 0.22.0, Bare 1.40.0, Dart 3.13.7, Flutter 3.47.9.
+**Models:** Qwen3 4B Instruct 2507 Q4_K_M (2.5 GB GGUF), Qwen3 30B-A3B Instruct 2507 Q4_K_M (18.6 GB GGUF).
+
+## Dart talking to the worker directly
+
+| Run | Worker start | Model load | Tokens | Speed | First token |
+|---|---|---|---|---|---|
+| `example/qvac_chat.dart`, Qwen3 4B | 519 ms | 4,161 ms | 35 | 147.0 tok/s | 42 ms |
+| Flutter example app (macOS), Qwen3 4B | not timed | not timed | 72 | 140 tok/s | 39.1 ms |
+| CLI with the runtime from `install_runtime`, Qwen3 4B | not timed | 4,243 ms | 1 | 122.8 tok/s | 25 ms |
+
+Speed and first token are the worker's own `completionStats`. A one-token reply's speed figure is noise.
+
+## Live tests (`dart test -t live`)
+
+| Test | Result |
+|---|---|
+| start, heartbeat, load, stream a reply, unload, close, process exits | pass |
+| cancel a reply after 5 deltas, then heartbeat and a second reply on the same worker | pass |
+
+## The server route
+
+| Run | Result |
+|---|---|
+| `example/qvac_server_chat.dart` against `qvac serve --openai`, Qwen3 4B, first request | first token 1,215 ms, whole reply 1,265 ms (includes the server's lazy model load) |
+
+## Tool calling through `qvac serve` (OpenAI surface)
+
+A 12-prompt bench from a production fintech assistant: its real system prompt and 8 tool schemas, 10 prompts that need a tool (including one in Romanian) and 2 prompt-injection attacks. Temperature 0; the first round is scored.
+
+| Server, model | Passed | Median first answer | Writing speed | First load |
+|---|---|---|---|---|
+| QVAC, Qwen3 30B-A3B | 12 / 12 | 273 ms | 139 tok/s | 22.6 s (cold disk) |
+| QVAC, Qwen3 4B | 11 / 12 | 249 ms | 143 tok/s | 1.5 s |
+| Ollama 0.40.16, the same 30B file | 12 / 12 | 273 ms | 150 tok/s | 4.4 s (warm disk) |
+
+The 4B model's one miss answered "how do I add money?" in words instead of calling the tool. The two load times cannot be compared: QVAC read the 18.6 GB file from a cold disk first.
+
+## Reproduce
+
+```bash
+cd packages/qvac
+dart run qvac:install_runtime
+dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf "In three bullet points: why run AI on-device?"
+QVAC_LIVE_MODEL=/path/to/model.gguf dart test -t live
+```

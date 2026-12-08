@@ -1,0 +1,114 @@
+# Architecture
+
+How `qvac_flutter` reaches a QVAC worker, layer by layer, and why each choice was made. Facts about QVAC come from its 0.26.0 source and docs, listed in [SCAN.md](SCAN.md).
+
+## 1. What QVAC is underneath
+
+Every QVAC client, whether JS/TS, Python or Kotlin, drives one **worker**: a JavaScript program on the [Bare](https://bare.pears.com/) runtime that loads models into native engines (llama.cpp, Whisper, Parakeet, TTS, OCR, diffusion) and runs them on Metal, Vulkan, CUDA or the CPU. The clients differ only in how they reach that worker.
+
+```mermaid
+flowchart TB
+  subgraph clients["Official clients"]
+    JS["JS/TS<br/>Node, Bare, Expo"]
+    PY["Python<br/>bare-sidecar + bare-stow-host"]
+    KT["Kotlin<br/>Bare Kit (Android), JVM"]
+  end
+  DART["Dart (this repo)<br/>bare-rpc + bare-stow ported to Dart"]
+  clients -- "bare-rpc over bare-stow" --> W
+  DART -- "bare-rpc over bare-stow" --> W
+  W["QVAC worker (Bare)<br/>@qvac/sdk dist/src/worker/index.js"] --> E["Engines<br/>llama.cpp, whisper.cpp, sd.cpp, ONNX"]
+```
+
+The worker contract is language-neutral. `@qvac/sdk` ships an exporter that writes it as JSON Schema; this repo snapshots it in [`contract/0.26.0`](../contract/0.26.0):
+
+| File | Holds |
+|---|---|
+| `manifest.json` | 54 methods: 32 request-reply, 18 server-stream, 4 duplex |
+| `schema.json` | 139 request and response types (JSON Schema 2020-12) |
+| `models.json` | every model constant in the QVAC registry |
+| `error-codes.json`, `numeric-constants.json`, `model-type-maps.json`, `legacy-keys.json` | vocabularies a generated client needs |
+
+## 2. The wire, bottom up
+
+```mermaid
+flowchart LR
+  A["Contract JSON<br/>{type: completionStream, ...}"] --> B["bare-rpc frame<br/>uint32 length + compact-encoded header + payload"]
+  B --> C["bare-stow frame<br/>uint32 length + tag (0 control, 1 user)"]
+  C --> D["byte stream<br/>(socket)"]
+```
+
+| Layer | File | Mirrors |
+|---|---|---|
+| compact-encoding (uint, int, bool, buffer, utf8) | [`codec/compact_encoding.dart`](../packages/qvac/lib/src/codec/compact_encoding.dart) | `compact-encoding` 3.7.1 |
+| bare-rpc frames (request, response, stream, cancel) | [`rpc/frames.dart`](../packages/qvac/lib/src/rpc/frames.dart) | `bare-rpc` 2.2.0 `lib/messages.js`, `bare-rpc-python` |
+| bare-rpc calling side (unary and response streams, cancel by destroy) | [`rpc/rpc_client.dart`](../packages/qvac/lib/src/rpc/rpc_client.dart) | `bare-rpc-python` `RPC.request`, `request_with_response_stream` |
+| bare-stow host framing (`configure`, `ready`, `error`, `exit`, `terminate`) | [`rpc/stow.dart`](../packages/qvac/lib/src/rpc/stow.dart) | `bare-stow-host-python` `protocol.py`, `bare-stow-protocol` |
+| Contract JSON over RPC (command 0, newline-delimited stream replies) | [`transport.dart`](../packages/qvac/lib/src/transport.dart) | `qvac_sdk/bare_rpc_transport.py` |
+
+Byte compatibility is tested, not assumed: [`tool/golden_vectors.mjs`](../tool/golden_vectors.mjs) encodes every frame type with Holepunch's JS libraries, and [`test/wire_test.dart`](../packages/qvac/test/wire_test.dart) checks the Dart encoder and decoder against those exact bytes.
+
+A session runs like this:
+
+```mermaid
+sequenceDiagram
+  participant D as Dart (QvacWorker)
+  participant B as Bare bridge + worker
+  D->>D: listen on 127.0.0.1:0, make a 32-byte token
+  D->>B: spawn bare bridge.mjs <port> <worker entry>, token in env
+  B->>D: connect, send token
+  D->>B: stow control {"type":"configure","grace":10000}
+  B->>D: stow control {"type":"ready"}
+  D->>B: rpc request {"type":"__init_config", homeDir, runtimeContext, config}
+  B->>D: rpc response {"success":true}
+  D->>B: rpc request {"type":"loadModel", modelSrc, modelType, requestId}
+  B->>D: rpc response {"type":"loadModel","success":true,"modelId":"..."}
+  D->>B: rpc request {"type":"completionStream", ...} + open response stream
+  B-->>D: stream data: {"events":[{"type":"contentDelta","text":"..."}]}\n ...
+  B->>D: stream end
+  D->>B: stow control {"type":"terminate"}
+  B->>D: stow control {"type":"exit"}, process exits
+```
+
+## 3. The desktop host, and why it uses a bridge
+
+The Python client starts the worker with `bare-sidecar`, which opens a socket pair and passes one end to the child as an inherited descriptor; Bare reads it as `Bare.IPC`. Dart's `Process.start` can only give a child stdin, stdout and stderr, so that route is closed.
+
+Two things learned while building this, each found by running it:
+
+1. **The `bare-sidecar` build of Bare always opens descriptor 3** as `Bare.IPC` and exits the moment it closes ([`bare-sidecar/lib/runtime.js`](https://github.com/holepunchto/bare-sidecar)). Started from Dart, where no descriptor 3 exists, it exits with code 0 just after the worker signals ready. The host therefore uses the standard Bare CLI from `bare-runtime`, which QVAC's own `qvac doctor` also points to.
+2. **The worker does not care what carries its bytes.** `@qvac/sdk`'s `dist/src/worker/shim.js` exports `runEntry(medium, entryPath)`, which runs the worker over any duplex stream.
+
+So [`QvacWorker`](../packages/qvac/lib/src/io/worker.dart) writes a short bridge script, [`bridgeScript()`](../packages/qvac/lib/src/io/worker.dart), that imports `bare-tcp`, `bare-env` and the SDK shim by absolute file URL, connects to a loopback port the Dart host listens on, writes the token, and calls `runEntry(socket, workerEntry)`.
+
+Security of that hop:
+
+- The host binds `127.0.0.1` only, on a random port, and accepts exactly one connection that opens with the 32-byte token (compared in constant time). Anything else is dropped, and the listener closes as soon as the worker is in.
+- The token travels in the child's environment, not its arguments, so other users cannot read it from a process list.
+- The worker lives and dies with the connection: `bare-stow-runtime` shuts down when the socket ends, and `close()` sends `terminate`, waits the grace period, then kills. Measured: the worker exited 2 s after the Flutter app was closed.
+
+## 4. The server route
+
+`qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the only route for browsers, and today's route for Android and iOS. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
+
+## 5. The Flutter layer
+
+```mermaid
+flowchart TB
+  UI["Your widgets"] --> CC["QvacChatController<br/>(ChangeNotifier: turns, streaming, stop, stats, errors)"]
+  CC --> IF["QvacChatBackend"]
+  IF --> CB["ClientChatBackend<br/>QvacClient over QvacWorker<br/>(macOS, Windows, Linux)"]
+  IF --> SB["ServerChatBackend<br/>QvacServerClient<br/>(every platform)"]
+  CB -. "conditional import:<br/>dart.library.io" .- STUB["on_device_stub.dart on the web<br/>(says why, never fakes it)"]
+```
+
+`startOnDevice()` comes from a conditional import: on the web it throws `UNSUPPORTED_PLATFORM` with the reason, so a web build never pulls in `dart:io`. Stats in the UI say who measured them: the worker's own counters on device, or the app's clock over HTTP.
+
+## 6. Error model
+
+| Where it fails | What the app gets |
+|---|---|
+| No runtime installed | `QvacWorkerException(RUNTIME_NOT_FOUND)` listing every folder searched |
+| Bare cannot start, exits early, or misses the deadline | `QvacWorkerException(WORKER_SPAWN_FAILED / WORKER_EXITED / WORKER_TIMEOUT)` with the worker's last 200 output lines |
+| The worker reports an error envelope | `QvacException` with the worker's `name`, `code`, `message` and full details |
+| The connection drops mid-call | `RpcException(CHANNEL_CLOSED / WORKER_CRASHED)`; every pending call fails at once |
+| A garbage or oversized frame | the session fails closed (`INVALID_MESSAGE`, `FRAME_TOO_LARGE`) |

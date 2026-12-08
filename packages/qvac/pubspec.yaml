@@ -1,0 +1,20 @@
+name: qvac
+description: >-
+  Unofficial Dart client for Tether's QVAC local-AI SDK: talks to the QVAC
+  worker directly over bare-rpc on desktop, or to a `qvac serve` server
+  anywhere, including the web.
+version: 0.1.0-dev.1
+repository: https://github.com/Liberalite/qvac_flutter
+publish_to: none
+
+environment:
+  sdk: ^3.11.0
+
+resolution: workspace
+
+dependencies:
+  http: 1.6.0
+
+dev_dependencies:
+  lints: 6.1.0
+  test: 1.31.1

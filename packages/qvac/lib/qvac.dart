@@ -1,0 +1,17 @@
+/// Dart client for Tether's QVAC local-AI worker. Unofficial, community-built.
+///
+/// This library has no `dart:io` import and runs everywhere Dart does,
+/// including the web: the wire codec, the typed client and the HTTP client
+/// for a `qvac serve` server. `package:qvac/io.dart` adds the desktop worker
+/// host.
+library;
+
+export 'src/client.dart';
+export 'src/codec/compact_encoding.dart';
+export 'src/errors.dart';
+export 'src/models.dart';
+export 'src/rpc/frames.dart';
+export 'src/rpc/rpc_client.dart';
+export 'src/rpc/stow.dart';
+export 'src/server/server_client.dart';
+export 'src/transport.dart';

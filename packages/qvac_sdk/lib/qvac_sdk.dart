@@ -29,7 +29,9 @@ export 'package:qvac/qvac.dart';
 export 'src/backend.dart';
 export 'src/chat_controller.dart';
 export 'src/connection.dart';
-export 'src/desktop.dart';
+export 'src/desktop_stub.dart'
+    if (dart.library.io) 'package:qvac_sdk_desktop/qvac_sdk_desktop.dart'
+    show QvacSdkDesktop;
 export 'src/feature_controller.dart';
 export 'src/file_picker.dart';
 export 'src/image_controller.dart';

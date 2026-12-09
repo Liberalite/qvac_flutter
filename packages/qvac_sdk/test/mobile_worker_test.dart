@@ -2,12 +2,10 @@
 // scripted native side (Kotlin or Swift): the two platform channels the
 // plugin opens, answered here with real bare-rpc frames.
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:qvac/io.dart' show supportedSdkVersion;
 import 'package:qvac_sdk/qvac_sdk.dart';
 
 const _control = MethodChannel('qvac_sdk/worker');
@@ -388,15 +386,5 @@ void main() {
         expect(fake.calls, isEmpty);
       });
     }
-  });
-
-  test('the Android build pins the same QVAC SDK version as package:qvac', () {
-    final gradle = File('android/build.gradle.kts').readAsStringSync();
-    expect(gradle, contains('val qvacSdkVersion = "$supportedSdkVersion"'));
-  });
-
-  test('the iOS build looks for the runtime of the same QVAC SDK version as package:qvac', () {
-    final manifest = File('ios/qvac_sdk/Package.swift').readAsStringSync();
-    expect(manifest, contains('let qvacSdkVersion = "$supportedSdkVersion"'));
   });
 }

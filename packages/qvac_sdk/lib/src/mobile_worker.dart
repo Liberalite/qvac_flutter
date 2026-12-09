@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:qvac/qvac.dart';
+import 'package:qvac_sdk_platform_interface/qvac_sdk_platform_interface.dart';
 
 /// What the plugin's native side (Kotlin on Android, Swift on iOS) reports
 /// about the worker it started.
@@ -90,7 +91,9 @@ typedef QvacAndroidRuntime = QvacMobileRuntime;
 typedef QvacAndroidWorker = QvacMobileWorker;
 
 /// The QVAC worker inside this Android or iOS app, on Bare Kit, as a
-/// [QvacTransport] for [QvacClient].
+/// [QvacTransport] for [QvacClient]. Its bytes travel through the platform
+/// package's byte pipe ([QvacSdkPlatform.startPipe] and the rest:
+/// `qvac_sdk_android`, `qvac_sdk_ios`).
 ///
 /// On Android the worker, its add-ons and Bare Kit come from Tether's own
 /// archive (`io.tether:qvac-sdk-android*`); on iOS from the Swift package
@@ -108,8 +111,7 @@ typedef QvacAndroidWorker = QvacMobileWorker;
 class QvacMobileWorker implements QvacTransport {
   QvacMobileWorker._(this._id, this._rpc, this.runtime);
 
-  static const MethodChannel _control = MethodChannel('qvac_sdk/worker');
-  static const BasicMessageChannel<ByteData?> _ipc = BasicMessageChannel<ByteData?>('qvac_sdk/ipc', BinaryCodec());
+  static QvacSdkPlatform get _platform => QvacSdkPlatform.instance;
 
   // Where the worker's bytes go: the session being started, then the worker.
   static RpcClient? _target;
@@ -153,24 +155,18 @@ class QvacMobileWorker implements QvacTransport {
     if (_current != null) {
       throw QvacWorkerException.plain('ALREADY_RUNNING');
     }
-    final rpc = RpcClient((frame) => unawaited(_ipc.send(ByteData.sublistView(frame))));
-    _ipc.setMessageHandler((data) async {
-      if (data != null) _target?.receive(data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes));
-      return null;
-    });
-    _control.setMethodCallHandler(_onCall);
+    final rpc = RpcClient(_platform.writePipe);
+    _platform.setPipeHandlers(onBytes: (bytes) => _target?.receive(bytes), onExit: _exited);
     _target = rpc;
 
     final Map<Object?, Object?> reply;
     try {
-      reply =
-          await _control.invokeMapMethod<Object?, Object?>('start', {
-            'startTimeoutMs': startTimeout.inMilliseconds,
-            'graceMs': grace.inMilliseconds,
-            'memoryLimitBytes': memoryLimitBytes,
-            'allowSimulator': allowSimulator,
-          }) ??
-          const {};
+      reply = await _platform.startPipe(
+        startTimeoutMs: startTimeout.inMilliseconds,
+        graceMs: grace.inMilliseconds,
+        memoryLimitBytes: memoryLimitBytes,
+        allowSimulator: allowSimulator,
+      );
     } on PlatformException catch (e) {
       _target = null;
       // The plugin's message is already a plain sentence; its technical reason
@@ -238,13 +234,13 @@ class QvacMobileWorker implements QvacTransport {
   /// Suspends the worker: it keeps running for [linger], then idles.
   Future<void> suspend({Duration linger = const Duration(seconds: 30)}) async {
     if (_closing || _lost.isCompleted) return;
-    await _control.invokeMethod<void>('suspend', {'lingerMs': linger.inMilliseconds});
+    await _platform.suspendPipe(lingerMs: linger.inMilliseconds);
   }
 
   /// Resumes a suspended worker.
   Future<void> resume() async {
     if (_closing || _lost.isCompleted) return;
-    await _control.invokeMethod<void>('resume');
+    await _platform.resumePipe();
   }
 
   /// Asks the worker to stop, gives it the grace period to unload its
@@ -257,7 +253,7 @@ class QvacMobileWorker implements QvacTransport {
     _lifecycle = null;
     _rpc.close(const RpcException('Client closed', 'CHANNEL_CLOSED'));
     try {
-      _exitCode ??= await _control.invokeMethod<int>('stop');
+      _exitCode ??= await _platform.stopPipe();
     } on PlatformException {
       // Already gone.
     } on MissingPluginException {
@@ -272,14 +268,11 @@ class QvacMobileWorker implements QvacTransport {
     _target = null;
   }
 
-  static Future<Object?> _onCall(MethodCall call) async {
-    if (call.method != 'exited') return null;
-    final args = call.arguments as Map<Object?, Object?>? ?? const {};
+  static void _exited(int? id, int? code, String? message) {
     final worker = _current;
     // A late report from a worker that was already stopped is not this one's.
-    if (worker == null || args['id'] != worker._id) return null;
-    worker._onExit(args['code'] as int?, args['message'] as String?);
-    return null;
+    if (worker == null || id != worker._id) return;
+    worker._onExit(code, message);
   }
 
   void _onExit(int? code, String? message) {

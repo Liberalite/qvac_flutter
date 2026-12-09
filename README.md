@@ -16,11 +16,12 @@ Credit where it is due: [`qvac_flutter`](https://pub.dev/packages/qvac_flutter) 
 | Package | For | What it gives you |
 |---|---|---|
 | [`qvac`](packages/qvac) | any Dart program | a typed function for each of the 54 worker methods ([coverage](docs/COVERAGE.md)), the wire client, the desktop worker host, the device check, the runtime tools |
-| [`qvac_sdk`](packages/qvac_sdk) | Flutter apps | `connectQvac` on macOS, Windows, Linux, Android and iOS, and controllers for chat, voice and search |
+| [`qvac_sdk`](packages/qvac_sdk) | Flutter apps | `connectQvac` on macOS, Windows, Linux, Android and iOS; a controller and a ready-made screen for every feature (chat, voice, search, images, upscaling, OCR, classification, translation, music, video, worlds, the worker's status, model downloads); `QvacFilePicker` for sandboxed apps |
+| [`qvac_sdk_platform_interface`](packages/qvac_sdk_platform_interface), [`qvac_sdk_android`](packages/qvac_sdk_android), [`qvac_sdk_ios`](packages/qvac_sdk_ios), [`qvac_sdk_desktop`](packages/qvac_sdk_desktop) | come with `qvac_sdk` | each platform's code, federated: apps depend on `qvac_sdk` alone |
 | [`qvac_cli`](packages/qvac_cli) | the terminal | `qvac_cli setup`, `chat`, `transcribe`, `models`, `fit` and a tool-calling `bench` |
 | [`dartantic_qvac`](packages/dartantic_qvac) | dartantic_ai apps | `Agent('qvac:QWEN3_1_7B_INST_Q4')`: chat, tools, typed output and embeddings on device |
 
-All four are version 0.1.0 and ready for pub.dev; publishing is the owner's call.
+All eight are version 0.1.0 and ready for pub.dev; publishing is the owner's call.
 
 ## What works today
 
@@ -47,7 +48,7 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
 | Self-contained runtime folder (Bare, bridge, worker, 37 add-ons, no JavaScript files) | 211.9 MB, built in 2.0 s; warm start 260 ms |
 | macOS example with that folder inside the `.app`, signed | chats: 143 tok/s without the App Sandbox, 130 tok/s with it (one run each); its Bare runs in the app's sandbox |
-| Unit tests (2026-12-09) | 255 (`packages/qvac`) + 37 (`qvac_sdk`) + 4 (example) + 12 (`qvac_cli`) + 8 (`dartantic_qvac`) pass |
+| Unit tests (2026-12-09) | 255 (`packages/qvac`) + 80 (`qvac_sdk`) + 6 (example) + 6 (`qvac_sdk_platform_interface`) + 4 (`qvac_sdk_android`) + 4 (`qvac_sdk_ios`) + 2 (`qvac_sdk_desktop`) + 12 (`qvac_cli`) + 8 (`dartantic_qvac`) pass |
 | Live tests against the real worker (2026-12-09) | 45 of 45 pass with a local Qwen3 4B and the approved downloads (`QVAC_LIVE_DOWNLOAD=1`, 1.6 GB); the methods whose models were not approved are listed with their sizes in [docs/COVERAGE.md](docs/COVERAGE.md) |
 
 ## How it works
@@ -170,19 +171,23 @@ cd packages/qvac_sdk/example
 flutter run -d macos   # or windows, linux, chrome, an Android or iOS device
 ```
 
-Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. The other tabs run voice in, voice out and search on one connection: **Run on this device** (`connectQvac`), or **Use this server** when the user picks one (`connectQvacServer`), and **Device** shows what `QvacSupport` says about this machine. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
+Pick **On this device** and give it a `.gguf` path (on macOS and iOS, **Choose a file** opens the system's picker, and the app reopens that model on the next launch), or **QVAC server** and a server URL and model alias. The side menu has a screen for every other feature (translation, search, voice in and out, music, images, upscaling, reading text, classification, video, worlds, model downloads, the worker's status), all on one connection: **Run on this device** (`connectQvac`), or **Use this server** when the user picks one (`connectQvacServer`), and **Device** shows what `QvacSupport` says about this machine. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
 
 On Windows and Linux the example carries its own runtime too: run `dart run qvac:bundle_runtime` once before building, and its CMake ([Windows](packages/qvac_sdk/example/windows/CMakeLists.txt), [Linux](packages/qvac_sdk/example/linux/CMakeLists.txt)) copies that folder to `data/qvac` beside the executable.
 
-On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_sdk/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model file must sit inside the app's container, `~/Library/Containers/io.github.liberalite.qvacSdkExample/Data/`, or come from the QVAC registry.
+On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_sdk/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model comes from the QVAC registry, from the app's container (`~/Library/Containers/io.github.liberalite.qvacSdkExample/Data/`), or from wherever the user picks it with `QvacFilePicker`.
 
 ## Repository
 
 ```
 packages/qvac/            pure Dart: wire codec, bare-rpc client, typed client, server client,
                           desktop worker host (io.dart), runtime installer, examples, tests
-packages/qvac_sdk/        Flutter: connectQvac, controllers, the Android and iOS plugin
-  example/                chat app for macOS, Windows, Linux, web, Android, iOS
+packages/qvac_sdk/        Flutter: connectQvac, a controller and a screen per feature, QvacFilePicker
+  example/                a screen per feature, for macOS, Windows, Linux, web, Android, iOS
+packages/qvac_sdk_platform_interface/  the contract the platform packages implement
+packages/qvac_sdk_android/  the Kotlin plugin (Bare Kit, Tether's Android archive)
+packages/qvac_sdk_ios/      the Swift plugin (Bare Kit on JavaScriptCore) and the Files picker
+packages/qvac_sdk_desktop/  macOS, Windows, Linux: the Bare process host; the macOS Open panel
 packages/qvac_cli/        terminal tool: setup, chat, transcribe, models, fit, bench
 packages/dartantic_qvac/  dartantic_ai provider: an Agent on QVAC by changing one line
 contract/0.26.0/          the QVAC worker contract (54 methods, 139 types, model catalog) + SHA256SUMS
@@ -196,8 +201,9 @@ docs/                     ARCHITECTURE, ROADMAP, SCAN, BENCHMARKS
 ```bash
 dart pub get
 (cd packages/qvac && dart test -x live)                 # unit tests, no runtime needed
-(cd packages/qvac_sdk && flutter test)              # controller tests
-(cd packages/qvac_sdk/example && flutter test)      # widget tests
+(cd packages/qvac_sdk && flutter test)              # controllers, screens and the file picker
+(cd packages/qvac_sdk/example && flutter test)      # the example's widget tests
+for p in qvac_sdk_platform_interface qvac_sdk_android qvac_sdk_ios qvac_sdk_desktop; do (cd packages/$p && flutter test); done
 (cd packages/qvac_cli && dart test -x live)             # every command against a scripted worker
 (cd packages/dartantic_qvac && dart test -x live)       # an Agent round trip against a scripted worker
 # against the real worker (needs the runtime and a local GGUF):

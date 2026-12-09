@@ -1,4 +1,6 @@
 import 'package:qvac/io.dart';
+import 'package:qvac_sdk_desktop/qvac_sdk_desktop.dart';
+import 'package:qvac_sdk_platform_interface/qvac_sdk_platform_interface.dart';
 
 import 'backend.dart';
 import 'connection.dart';
@@ -53,12 +55,21 @@ Future<OnDeviceConnection> connectQvac({
           'On this device: QVAC ${worker.runtime.sdkVersion} worker, $os ${worker.runtime.profileName} runtime',
     );
   }
-  final worker = await QvacWorker.start(onOutput: onOutput, appName: 'qvac_sdk');
-  final from = worker.runtime.bridgeBundle != null ? 'bundled runtime' : 'installed runtime';
+  // A process of its own, from the registered platform package
+  // (qvac_sdk_desktop), or from it directly where no plugin was registered,
+  // as in a test run.
+  final worker =
+      await QvacSdkPlatform.instance.startProcessWorker(appName: 'qvac_sdk', onOutput: onOutput) ??
+      await QvacSdkDesktop.startWorker(appName: 'qvac_sdk', onOutput: onOutput);
   return OnDeviceConnection(
     QvacClient(worker),
     support: support,
-    description: 'On this device: QVAC ${worker.runtime.sdkVersion} worker, $from',
+    description: switch (worker) {
+      QvacWorker(:final runtime) =>
+        'On this device: QVAC ${runtime.sdkVersion} worker, '
+            '${runtime.bridgeBundle != null ? 'bundled runtime' : 'installed runtime'}',
+      _ => 'On this device: QVAC worker',
+    },
   );
 }
 

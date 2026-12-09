@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:qvac/qvac.dart';
+import 'package:qvac_sdk_platform_interface/qvac_sdk_platform_interface.dart';
 
 import 'file_read_stub.dart' if (dart.library.io) 'file_read_io.dart';
 
@@ -48,8 +49,6 @@ class QvacPickedFile {
 /// Linux and the web [isSupported] is false: Windows and Linux apps are not
 /// sandboxed and take a path, and a browser cannot run the worker.
 abstract final class QvacFilePicker {
-  static const MethodChannel _channel = MethodChannel('qvac_sdk/files');
-
   /// Model files QVAC loads: `gguf` and Whisper's `bin`.
   static const modelExtensions = ['gguf', 'bin'];
 
@@ -63,7 +62,7 @@ abstract final class QvacFilePicker {
   /// Shows the picker for one file with one of [extensions] (all files when
   /// empty), with [title] as its prompt. Null when the user cancels.
   static Future<QvacPickedFile?> pick({List<String> extensions = const [], String? title}) async {
-    final reply = await _invoke('pick', {'extensions': extensions, 'title': ?title});
+    final reply = await _invoke(() => QvacSdkPlatform.instance.pickFile(extensions: extensions, title: title));
     return reply == null ? null : QvacPickedFile.fromMap(reply);
   }
 
@@ -72,11 +71,11 @@ abstract final class QvacFilePicker {
   /// Throws a [QvacException] with code `FILE_ACCESS_LOST` when the file was
   /// moved or deleted since.
   static Future<QvacPickedFile> reopen(String bookmark) async =>
-      QvacPickedFile.fromMap((await _invoke('reopen', {'bookmark': bookmark}))!);
+      QvacPickedFile.fromMap(await _invoke(() => QvacSdkPlatform.instance.reopenFile(bookmark)));
 
   /// Gives up access to [file]: neither the app nor the worker can read it
   /// after this, until it is picked or reopened again.
-  static Future<void> release(QvacPickedFile file) async => _invoke('release', {'path': file.path});
+  static Future<void> release(QvacPickedFile file) => _invoke(() => QvacSdkPlatform.instance.releaseFile(file.path));
 
   /// Picks one file and reads it whole, then releases it: for images and
   /// recordings to send to a model. Null when the user cancels.
@@ -90,7 +89,7 @@ abstract final class QvacFilePicker {
     }
   }
 
-  static Future<Map<Object?, Object?>?> _invoke(String method, Map<String, Object?> args) async {
+  static Future<T> _invoke<T>(Future<T> Function() call) async {
     if (!isSupported) {
       throw const QvacException(
         'Choosing a file this way works on macOS and iOS. Here, enter the file\'s path instead.',
@@ -98,7 +97,7 @@ abstract final class QvacFilePicker {
       );
     }
     try {
-      return await _channel.invokeMapMethod<Object?, Object?>(method, args);
+      return await call();
     } on PlatformException catch (e) {
       if (e.code == 'FILE_ACCESS_LOST') {
         throw QvacException(

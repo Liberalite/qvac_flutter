@@ -1,0 +1,43 @@
+name: qvac_sdk_desktop
+description: >-
+  The macOS, Windows and Linux implementation of qvac_sdk, the unofficial
+  Flutter SDK for Tether's QVAC local AI: runs the QVAC worker in Bare.
+version: 0.1.0
+repository: https://github.com/Liberalite/qvac_sdk/tree/main/packages/qvac_sdk_desktop
+issue_tracker: https://github.com/Liberalite/qvac_sdk/issues
+topics:
+  - ai
+  - on-device
+  - qvac
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  qvac: ^0.1.0
+  qvac_sdk_platform_interface: ^0.1.0
+
+dev_dependencies:
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    implements: qvac_sdk
+    platforms:
+      # The worker needs no native code: Dart starts it in a Bare process.
+      # macOS adds the file picker (Swift Package Manager:
+      # macos/qvac_sdk_desktop/Package.swift).
+      macos:
+        pluginClass: QvacSdkPlugin
+        dartPluginClass: QvacSdkDesktop
+      windows:
+        dartPluginClass: QvacSdkDesktop
+      linux:
+        dartPluginClass: QvacSdkDesktop

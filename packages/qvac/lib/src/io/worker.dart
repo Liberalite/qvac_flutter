@@ -86,10 +86,7 @@ class QvacWorker implements QvacTransport {
     } on ProcessException catch (e) {
       await server.close();
       await bridgeDir?.delete(recursive: true);
-      throw QvacWorkerException(
-        'Could not start Bare at ${rt.bareExecutable}: ${e.message}',
-        code: 'WORKER_SPAWN_FAILED',
-      );
+      throw QvacWorkerException.plain('WORKER_SPAWN_FAILED', details: {'bare': rt.bareExecutable, 'reason': e.message});
     }
     process.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(output.add);
     process.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen(output.add);
@@ -100,13 +97,13 @@ class QvacWorker implements QvacTransport {
       return d.isNegative ? Duration.zero : d;
     }
 
-    Future<Never> fail(String message, String code) async {
+    Future<Never> fail(String reason, String code) async {
       process.kill(ProcessSignal.sigkill);
       await server.close();
       final exit = await process.exitCode.timeout(const Duration(seconds: 2), onTimeout: () => -1);
       final dir = bridgeDir;
       if (dir != null) await dir.delete(recursive: true).catchError((_) => dir);
-      throw QvacWorkerException(message, code: code, exitCode: exit, output: output.text);
+      throw QvacWorkerException.plain(code, details: {'reason': reason}, exitCode: exit, output: output.text);
     }
 
     // 1. The bridge connects back and proves it holds the token.
@@ -147,7 +144,7 @@ class QvacWorker implements QvacTransport {
             final message = control?['message'] ?? 'unknown error';
             output.add('[worker error] $message');
             if (!ready.isCompleted) {
-              ready.completeError(QvacWorkerException('Worker failed: $message', code: 'WORKER_ERROR'));
+              ready.completeError(QvacWorkerException.plain('WORKER_ERROR', details: {'reason': '$message'}));
             }
           case 'exit':
             output.add('[worker exit] ${control?['code']}');
@@ -161,7 +158,9 @@ class QvacWorker implements QvacTransport {
     accepted.subscription.onDone(() {
       rpc.close(const RpcException('Worker connection closed', 'CHANNEL_CLOSED'));
       if (!ready.isCompleted) {
-        ready.completeError(const QvacWorkerException('Worker closed before ready', code: 'WORKER_CLOSED'));
+        ready.completeError(
+          QvacWorkerException.plain('WORKER_CLOSED', details: const {'reason': 'closed before ready'}),
+        );
       }
       if (started) worker._onLost();
     });
@@ -177,7 +176,7 @@ class QvacWorker implements QvacTransport {
       return fail('Worker did not signal ready within ${startTimeout.inSeconds}s', 'WORKER_TIMEOUT');
     } on QvacWorkerException catch (e) {
       socket.destroy();
-      return fail(e.message, e.code ?? 'WORKER_ERROR');
+      return fail('${e.details['reason'] ?? e.message}', e.code ?? 'WORKER_ERROR');
     }
 
     worker = QvacWorker._(rt, process, socket, rpc, bridgeDir, output, grace);
@@ -201,17 +200,21 @@ class QvacWorker implements QvacTransport {
           .timeout(left());
       if (reply['success'] != true) {
         await worker.close();
-        throw QvacWorkerException('Worker refused its config: ${reply['error']}', code: 'SET_CONFIG_FAILED');
+        throw QvacWorkerException.plain('SET_CONFIG_FAILED', details: reply);
       }
     } on TimeoutException {
       await worker.close();
-      throw QvacWorkerException('Worker did not apply its config in time', code: 'WORKER_TIMEOUT', output: output.text);
+      throw QvacWorkerException.plain(
+        'WORKER_TIMEOUT',
+        details: const {'reason': 'did not apply its config in time'},
+        output: output.text,
+      );
     } on RpcException catch (e) {
       final exit = await process.exitCode.timeout(const Duration(seconds: 3), onTimeout: () => -1);
       await worker.close();
-      throw QvacWorkerException(
-        'Worker failed while applying its config: ${e.message}',
-        code: e.code,
+      throw QvacWorkerException.plain(
+        'WORKER_EXITED',
+        details: {'reason': 'failed while applying its config: ${e.detail}', 'rpcCode': e.code},
         exitCode: exit,
         output: output.text,
       );

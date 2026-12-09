@@ -56,11 +56,7 @@ class QvacServerProcess {
     unawaited(process.exitCode.then((c) => exited = c));
     while (DateTime.now().isBefore(deadline)) {
       if (exited != null) {
-        throw QvacWorkerException(
-          'qvac serve exited with code $exited',
-          code: 'SERVER_EXITED',
-          output: tail.join('\n'),
-        );
+        throw QvacWorkerException.plain('SERVER_EXITED', exitCode: exited, output: tail.join('\n'));
       }
       try {
         await client.models();
@@ -70,11 +66,7 @@ class QvacServerProcess {
       }
     }
     process.kill();
-    throw QvacWorkerException(
-      'qvac serve did not answer within ${timeout.inSeconds}s',
-      code: 'SERVER_TIMEOUT',
-      output: tail.join('\n'),
-    );
+    throw QvacWorkerException.plain('SERVER_TIMEOUT', details: {'seconds': timeout.inSeconds}, output: tail.join('\n'));
   }
 
   Future<int> stop({Duration grace = const Duration(seconds: 10)}) async {

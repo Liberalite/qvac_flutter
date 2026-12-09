@@ -139,7 +139,8 @@ void main() {
         throwsA(
           isA<QvacException>()
               .having((e) => e.name, 'name', 'ModelLoadFailedError')
-              .having((e) => e.message, 'message', 'bad file'),
+              .having((e) => e.message, 'message', 'QVAC could not finish this: bad file')
+              .having((e) => e.details['message'], 'details', 'bad file'),
         ),
       );
     });

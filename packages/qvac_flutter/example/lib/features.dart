@@ -13,15 +13,20 @@ class ConnectionHolder extends ChangeNotifier {
   bool connecting = false;
   String? error;
 
-  /// On this device when [QvacSupport] allows it, else (or if the worker fails) the [server].
-  Future<void> connect(String server) async {
+  /// On this device, or the reason QVAC cannot run here.
+  Future<void> connectHere() => _connect(connectQvac);
+
+  /// The QVAC server at [server], only because the user chose it.
+  Future<void> connectServer(String server) => _connect(() async => connectQvacServer(Uri.parse(server.trim())));
+
+  Future<void> _connect(Future<QvacConnection> Function() open) async {
     connecting = true;
     error = null;
     notifyListeners();
     try {
       await connection?.close();
       connection = null;
-      connection = await connectQvac(server: server.trim().isEmpty ? null : Uri.parse(server.trim()));
+      connection = await open();
     } on Object catch (e) {
       error = plainError(e);
     } finally {
@@ -84,15 +89,23 @@ class _ConnectionGateState extends State<ConnectionGate> {
               children: [
                 Text(onDeviceStatus, textAlign: TextAlign.center),
                 const SizedBox(height: 16),
+                FilledButton.icon(
+                  onPressed: widget.holder.connecting || !onDeviceSupported ? null : widget.holder.connectHere,
+                  icon: const Icon(Icons.memory),
+                  label: Text(widget.holder.connecting ? 'Connecting' : 'Run on this device'),
+                ),
+                const SizedBox(height: 24),
                 TextField(
                   controller: server,
-                  decoration: const InputDecoration(labelText: 'QVAC server, used when this device cannot run QVAC'),
+                  decoration: const InputDecoration(
+                    labelText: 'Or a QVAC server you choose (prompts leave this device)',
+                  ),
                 ),
-                const SizedBox(height: 16),
-                FilledButton.icon(
-                  onPressed: widget.holder.connecting ? null : () => widget.holder.connect(server.text),
-                  icon: const Icon(Icons.power_settings_new),
-                  label: Text(widget.holder.connecting ? 'Connecting' : 'Connect'),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: widget.holder.connecting ? null : () => widget.holder.connectServer(server.text),
+                  icon: const Icon(Icons.dns_outlined),
+                  label: const Text('Use this server'),
                 ),
                 if (widget.holder.error != null) ...[
                   const SizedBox(height: 12),
@@ -396,8 +409,8 @@ class DevicePage extends StatelessWidget {
           title: Text(switch (support.level) {
             QvacSupportLevel.measured => 'Runs QVAC on this device (measured)',
             QvacSupportLevel.documented => 'Runs QVAC on this device (QVAC docs)',
-            QvacSupportLevel.untested => 'Untested here: uses a QVAC server unless the app opts in',
-            QvacSupportLevel.unsupported => 'Uses a QVAC server',
+            QvacSupportLevel.untested => 'Untested here: QVAC does not start unless the app opts in',
+            QvacSupportLevel.unsupported => 'QVAC cannot run on this device',
           }),
           subtitle: Text(support.reason),
         ),

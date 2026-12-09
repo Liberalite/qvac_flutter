@@ -8,6 +8,7 @@ library;
 import 'dart:typed_data';
 
 import '../codec/compact_encoding.dart';
+import '../errors.dart' show plainErrorMessage;
 
 /// Message type tags, the first field of every frame body.
 abstract final class MessageType {
@@ -36,31 +37,40 @@ abstract final class StreamFlag {
 }
 
 /// An error of the RPC session itself (closed channel, bad frame, ...).
+///
+/// [message] is the plain sentence for [code] (what happened, then what to
+/// do); [detail] is the technical account.
 class RpcException implements Exception {
-  const RpcException(this.message, this.code);
+  const RpcException(this.detail, this.code);
 
-  final String message;
+  final String detail;
   final String code;
 
+  String get message => plainErrorMessage(code) ?? detail;
+
   @override
-  String toString() => 'RpcException($code): $message';
+  String toString() => 'RpcException($code): $detail';
 }
 
 /// An error the peer sent in a response, stream or cancel frame.
 class RpcRemoteException extends RpcException {
-  const RpcRemoteException(super.message, super.code, [this.errno = 0]);
+  const RpcRemoteException(super.detail, super.code, [this.errno = 0]);
 
   final int errno;
 
+  /// The peer's own words, as they came over the wire.
+  @override
+  String get message => detail;
+
   @override
   bool operator ==(Object other) =>
-      other is RpcRemoteException && other.message == message && other.code == code && other.errno == errno;
+      other is RpcRemoteException && other.detail == detail && other.code == code && other.errno == errno;
 
   @override
-  int get hashCode => Object.hash(message, code, errno);
+  int get hashCode => Object.hash(detail, code, errno);
 
   @override
-  String toString() => 'RpcRemoteException($code, errno $errno): $message';
+  String toString() => 'RpcRemoteException($code, errno $errno): $detail';
 }
 
 sealed class RpcMessage {

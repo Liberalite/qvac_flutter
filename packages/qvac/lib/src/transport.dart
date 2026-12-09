@@ -97,7 +97,7 @@ class RpcJsonTransport implements QvacTransport {
 Map<String, Object?> _decodeObject(List<int> bytes) {
   final value = jsonDecode(utf8.decode(bytes));
   if (value is! Map<String, Object?>) {
-    throw QvacException('Worker replied with a non-object: ${value.runtimeType}', code: 'INVALID_REPLY');
+    throw QvacException.plain('INVALID_REPLY', details: {'reason': 'worker replied with ${value.runtimeType}'});
   }
   if (value['type'] == 'error') throw QvacException.fromEnvelope(value);
   return value;

@@ -47,7 +47,8 @@ void main() {
 
     await tester.tap(find.text('Voice in'));
     await tester.pumpAndSettle();
-    expect(find.text('Connect'), findsOneWidget, reason: 'no connection yet: the gate asks for one');
+    expect(find.text('Run on this device'), findsOneWidget, reason: 'no connection yet: the gate asks for one');
+    expect(find.text('Use this server'), findsOneWidget, reason: 'a server only as the user\'s own choice');
   });
 
   testWidgets('search: load, index, ask, and the closest document comes first', (tester) async {

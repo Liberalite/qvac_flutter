@@ -72,10 +72,7 @@ abstract class QvacFeatureController extends ChangeNotifier {
       case ServerConnection(:final server):
         final aliases = await server.models();
         if (!aliases.contains(source)) {
-          throw QvacException(
-            'The server has no model "$source". It offers: ${aliases.join(', ')}',
-            code: 'UNKNOWN_MODEL',
-          );
+          throw unknownServerModel(source, aliases);
         }
         modelId = source;
     }
@@ -101,8 +98,21 @@ abstract class QvacFeatureController extends ChangeNotifier {
   }
 }
 
-/// An error as a person should read it: a QVAC error's message, or the error.
-String plainError(Object e) => e is QvacException ? e.message : '$e';
+/// An error as a person should read it: QVAC's errors and connection errors
+/// already carry a plain sentence in `message`; anything else gets one.
+String plainError(Object e) => switch (e) {
+  QvacException(:final message) || RpcException(:final message) => message,
+  FormatException(:final message) => message,
+  ArgumentError(:final message) => '$message',
+  _ => 'Something went wrong. Try again; if it keeps failing, restart the app.',
+};
 
 /// True for the error a cancelled run reports, which is not a failure.
 bool isCancelled(Object e) => e is QvacException && e.code == 'CANCELLED';
+
+/// The QVAC server has no model alias [source]: say which ones it has.
+QvacException unknownServerModel(String source, List<String> aliases) => QvacException(
+  'The QVAC server has no model called "$source". Choose one it offers: ${aliases.join(', ')}.',
+  code: 'UNKNOWN_MODEL',
+  details: {'model': source, 'offered': aliases},
+);

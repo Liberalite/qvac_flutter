@@ -1,9 +1,11 @@
 /// Flutter integration for Tether's QVAC local AI. Unofficial, community-built.
 ///
 /// - [connectQvac] checks this device with [QvacSupport] and runs QVAC here
-///   when it can (macOS, Windows, Linux; Android 10+ on arm64 phones through
-///   [QvacAndroidWorker]), or on a `qvac serve --openai` server otherwise,
-///   the web included.
+///   (macOS, Windows, Linux; Android 10+ on arm64 phones through
+///   [QvacAndroidWorker]). Where QVAC cannot run it throws
+///   [QvacNotSupportedException] with the reason; it never switches to a
+///   server. [connectQvacServer] is the app's explicit opt-in to a
+///   `qvac serve --openai` server, and the web's only route.
 /// - Controllers hold UI state for each feature on either route:
 ///   [QvacChatController], [QvacVoiceInController] (speech to text),
 ///   [QvacVoiceOutController] (text to speech), [QvacSearchController]

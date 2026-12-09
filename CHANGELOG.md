@@ -2,6 +2,58 @@
 
 ## Unreleased
 
+Plain errors (owner, 2026-12-09: "human readable errors"). Every error's
+`message` is now a sentence for people: what happened, then what to do next,
+with no codes in it. Apps branch on `code`; the raw data is in `details`.
+
+- One table in `errors.dart` words every code: model not found, download,
+  load, fit, transcription, speech, translation, OCR, image, completion,
+  worker start (runtime not found, timeout, crash), the connection, and a
+  QVAC server by HTTP status. `QvacException.plain(code)` and
+  `QvacWorkerException.plain(code)` build from it; `plainErrorMessage(code)`
+  reads it.
+- A worker error envelope's `code` is now the contract name
+  (`MODEL_LOAD_FAILED`) instead of its number (52200, kept in `details`);
+  `message` is the plain sentence and the worker's own words stay in
+  `details['message']` and in `toString()`.
+- `QvacSupport` reasons are rewritten in the same style, such as "On-device
+  AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8."
+  `QvacSupport.androidName` turns an API level into Android's version name.
+- `RpcException.message` is the plain sentence for its code; the technical
+  text moved to `detail`. `RpcRemoteException.message` is still the peer's
+  own words.
+- `QvacServerClient`: a server that cannot be reached throws
+  `SERVER_UNREACHABLE` instead of a raw `ClientException`; HTTP errors keep
+  the server's code and put its words in `details['serverMessage']`.
+- The Android plugin's messages are plain too, and a refusal carries the
+  facts it read (`sdkInt`, `is64Bit`, `arm64`, `emulator`); Dart words them
+  through `QvacSupport`, so people read one wording.
+- `plainError(e)` covers connection errors, `FormatException` and
+  `ArgumentError`, and gives anything else a sentence; the chat controller
+  uses it too.
+- Tests assert the exact words of the main cases
+  (`test/plain_errors_test.dart`, `support_test.dart`,
+  `android_worker_test.dart`).
+
+On device only (owner decision, 2026-12-09: QVAC's promise is that no data
+leaves the device, and its JS, Python and Kotlin clients have no server
+fallback either). Breaking:
+
+- `connectQvac` runs QVAC on this device or not at all. Where QVAC cannot run
+  (Android under 10 or not 64-bit ARM, iOS under 17, emulators, too little
+  memory, a browser) it throws `QvacNotSupportedException`, carrying
+  `QvacSupport` and its plain reason (code `UNSUPPORTED_PLATFORM`); a worker
+  that fails to start throws its own `QvacWorkerException`. Its `server` and
+  `apiKey` parameters are gone, as is `startOnDevice`'s `fallbackServer`, so
+  old callers fail to compile instead of changing behaviour silently.
+- `connectQvacServer(url, apiKey:)`: a QVAC server as the app's explicit
+  choice, and the web's only route. `QvacServerClient` and `ServerChatBackend`
+  are unchanged.
+- `QvacSupport.recommendServer` is removed; its reasons say what is missing and
+  that QVAC cannot run on this device, without pointing at a server.
+- The example asks before using a server: **Run on this device** or **Use this
+  server**, and chat starts on device.
+
 Roadmap phase 2: QVAC on Android phones, inside the app. Built and tested
 against a scripted Kotlin side; not yet run on a phone.
 
@@ -18,10 +70,11 @@ against a scripted Kotlin side; not yet run on a phone.
 - The plugin refuses to start a worker below Android 10 (API 29), in a
   process that is not 64-bit ARM, on an emulator, or after a worker died
   before its cleanup (`UNSUPPORTED_DEVICE`, `WORKER_UNCLEAN`), before any
-  QVAC class loads; `connectQvac` then uses the QVAC server with that reason.
+  QVAC class loads; `connectQvac` then throws `QvacNotSupportedException`
+  with that reason.
 - `QvacSupport`: Android 10+ on an arm64 phone is now documented (on device);
-  older phones, 32-bit, x86_64, emulators and phones under 4 GB still go to
-  the server.
+  older phones, 32-bit, x86_64, emulators and phones under 4 GB are not
+  supported, with the reason.
 - `dart run qvac:install_android_runtime [profile] [folder]` downloads one of
   QVAC's Android archives from its GitHub release (they are not on Maven
   Central), checks its SHA-256 and unpacks it into
@@ -87,8 +140,7 @@ streaming speech.
 - Measured: QVAC's Intel macOS build runs under Rosetta 2 on Apple silicon,
   on the GPU, at 125 tok/s with Qwen3 4B.
 - `qvac_flutter`: `connectQvac` runs QVAC on the device when `QvacSupport`
-  allows it and falls back to a QVAC server otherwise or when the worker
-  does not start; `startOnDevice` takes a `fallbackServer`.
+  allows it (since made on device only, above).
   `onDeviceStatus`/`onDeviceSupported` now come from `QvacSupport`.
 - `qvac_flutter` controllers for voice in (`QvacVoiceInController`), voice
   out (`QvacVoiceOutController`) and search (`QvacSearchController`), each on

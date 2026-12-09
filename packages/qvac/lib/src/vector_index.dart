@@ -134,7 +134,7 @@ class VectorIndex {
   static Future<Map<String, Object?>> _checked(Future<Map<String, Object?>> reply, String operation) async {
     final r = await reply;
     if (r['type'] != 'vectorIndex' || r['operation'] != operation) {
-      throw QvacException('Unexpected vector index reply to $operation', code: 'INVALID_REPLY', details: r);
+      throw QvacException.plain('INVALID_REPLY', details: {...r, 'expected': operation});
     }
     return r;
   }

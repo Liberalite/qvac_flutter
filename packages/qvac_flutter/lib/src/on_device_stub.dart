@@ -12,24 +12,14 @@ String get onDeviceStatus => onDeviceSupport.reason;
 
 bool get onDeviceSupported => false;
 
-/// On the web QVAC always runs on a [server]; without one this throws.
-Future<QvacConnection> connectQvac({
-  Uri? server,
-  String? apiKey,
+/// A browser cannot run the QVAC worker, so this always throws
+/// [QvacNotSupportedException] with the reason. A web app reaches QVAC only
+/// through a server it chooses itself: [connectQvacServer].
+Future<OnDeviceConnection> connectQvac({
   bool allowUntested = false,
   void Function(String line)? onOutput,
   QvacDevice? device,
-}) async {
-  final support = QvacSupport.check(device ?? currentDevice);
-  if (server == null) {
-    throw QvacException('${support.reason} No QVAC server is set.', code: 'UNSUPPORTED_PLATFORM');
-  }
-  return ServerConnection(QvacServerClient(server, apiKey: apiKey), support: support);
-}
+}) async => throw QvacNotSupportedException(QvacSupport.check(device ?? currentDevice));
 
-Future<QvacChatBackend> startOnDevice({
-  void Function(String line)? onOutput,
-  Uri? fallbackServer,
-  String? apiKey,
-  bool allowUntested = false,
-}) async => (await connectQvac(server: fallbackServer, apiKey: apiKey)).chatBackend(ownsConnection: true);
+Future<QvacChatBackend> startOnDevice({void Function(String line)? onOutput, bool allowUntested = false}) async =>
+    (await connectQvac(allowUntested: allowUntested, onOutput: onOutput)).chatBackend(ownsConnection: true);

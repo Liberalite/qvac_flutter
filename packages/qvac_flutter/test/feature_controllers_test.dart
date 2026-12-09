@@ -91,26 +91,29 @@ http.Response _models(List<String> ids) => http.Response(
 
 void main() {
   group('connectQvac', () {
-    test('a device that cannot run QVAC goes to the server, keeping the reason', () async {
-      final c = await connectQvac(server: Uri.parse('http://10.0.0.2:11435/v1/'), device: const QvacDevice.web());
-      expect(c, isA<ServerConnection>());
-      expect(c.onDevice, isFalse);
-      expect(c.support.reason, contains('browser'));
-      expect(c.description, 'QVAC server at http://10.0.0.2:11435');
-      await c.close();
-    });
-
-    test('with no server set it says why instead of crashing', () async {
+    test('a device that cannot run QVAC gets the reason, never a server', () async {
       // An Android 9 phone: the app runs there, QVAC does not (API 29).
       final device = const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '28', isPhysicalDevice: true);
       await expectLater(
         connectQvac(device: device),
         throwsA(
-          isA<QvacException>()
+          isA<QvacNotSupportedException>()
               .having((e) => e.code, 'code', 'UNSUPPORTED_PLATFORM')
-              .having((e) => e.message, 'message', allOf(contains('Android'), contains('No QVAC server is set'))),
+              .having((e) => e.support.level, 'level', QvacSupportLevel.unsupported)
+              .having((e) => e.message, 'message', allOf(contains('Android 10'), isNot(contains('server')))),
         ),
       );
+      await expectLater(
+        connectQvac(device: const QvacDevice.web()),
+        throwsA(isA<QvacNotSupportedException>().having((e) => e.message, 'message', contains('browser'))),
+      );
+    });
+
+    test('a server only when the app asks for one', () async {
+      final c = connectQvacServer(Uri.parse('http://10.0.0.2:11435/v1/'));
+      expect(c.onDevice, isFalse);
+      expect(c.description, 'QVAC server at http://10.0.0.2:11435');
+      await c.close();
     });
 
     test('this test machine is described and judged', () {
@@ -185,7 +188,7 @@ void main() {
       final voice = QvacVoiceInController(OnDeviceConnection(QvacClient(worker), support: _support, description: 'd'));
       await voice.loadModel('WHISPER_TINY');
       expect(voice.modelId, isNull);
-      expect(voice.error, allOf(contains('needs 3 GB'), contains('QVAC server')));
+      expect(voice.error, allOf(contains('needs 3 GB'), contains('smaller model')));
       expect(voice.fit?.onDevice, isFalse);
       expect(worker.sent.map((p) => p['type']), ['assessModelFit']);
     });
@@ -216,7 +219,7 @@ void main() {
     test('server: an unknown alias is refused with the list', () async {
       final voice = QvacVoiceInController(_server((r) async => _models(['whisper'])));
       await voice.loadModel('parakeet');
-      expect(voice.error, contains('It offers: whisper'));
+      expect(voice.error, 'The QVAC server has no model called "parakeet". Choose one it offers: whisper.');
     });
   });
 
@@ -330,7 +333,7 @@ void main() {
         ),
       );
       await search.addDocuments({'a': 'b'});
-      expect(search.error, 'Load an embedding model first');
+      expect(search.error, 'Load a search model first.');
     });
   });
 }

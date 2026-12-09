@@ -44,7 +44,8 @@ void main() {
       throwsA(
         isA<QvacWorkerException>()
             .having((e) => e.code, 'code', 'RUNTIME_NOT_FOUND')
-            .having((e) => e.message, 'message', contains('bridge.bundle')),
+            .having((e) => e.message, 'message', startsWith('On-device AI is not installed in this app.'))
+            .having((e) => '${e.details['missing']}', 'missing', contains('bridge.bundle')),
       ),
     );
   });
@@ -66,7 +67,7 @@ void main() {
       throwsA(
         isA<QvacWorkerException>()
             .having((e) => e.code, 'code', 'RUNTIME_NOT_FOUND')
-            .having((e) => e.message, 'message', contains('qvac:bundle_runtime')),
+            .having((e) => '${e.details['reason']}', 'reason', contains('qvac:bundle_runtime')),
       ),
     );
   });

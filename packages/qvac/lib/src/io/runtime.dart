@@ -95,10 +95,13 @@ class QvacRuntime {
       final rt = QvacRuntime.bundled(runtimeDir);
       final missing = rt.missingFiles;
       if (missing.isEmpty) return rt;
-      throw QvacWorkerException(
-        'QVAC_RUNTIME_DIR=$runtimeDir is not a complete runtime folder. Missing:\n'
-        '${missing.map((m) => '  $m').join('\n')}\nMake one with: dart run qvac:bundle_runtime',
-        code: 'RUNTIME_NOT_FOUND',
+      throw QvacWorkerException.plain(
+        'RUNTIME_NOT_FOUND',
+        details: {
+          'reason': 'QVAC_RUNTIME_DIR is not a complete runtime folder; make one with dart run qvac:bundle_runtime',
+          'folder': runtimeDir,
+          'missing': missing,
+        },
       );
     }
 
@@ -132,12 +135,15 @@ class QvacRuntime {
       if (rt != null) return rt;
     }
     final candidates = [...looked, ...sdks];
-    throw QvacWorkerException(
-      'No QVAC runtime found. Run `dart run qvac:install_runtime`, or set QVAC_SDK_DIR to an installed '
-      '@qvac/sdk@$supportedSdkVersion (and QVAC_BARE_PATH to a Bare executable), or QVAC_RUNTIME_DIR to a '
-      'folder made by `dart run qvac:bundle_runtime`. Looked in:\n'
-      '${candidates.map((c) => '  $c').join('\n')}',
-      code: 'RUNTIME_NOT_FOUND',
+    throw QvacWorkerException.plain(
+      'RUNTIME_NOT_FOUND',
+      details: {
+        'reason':
+            'run dart run qvac:install_runtime, or set QVAC_SDK_DIR to an installed @qvac/sdk@$supportedSdkVersion '
+            '(and QVAC_BARE_PATH to a Bare executable), or QVAC_RUNTIME_DIR to a folder made by '
+            'dart run qvac:bundle_runtime',
+        'searched': candidates,
+      },
     );
   }
 
@@ -162,11 +168,8 @@ class QvacRuntime {
 
   /// The files of a [QvacRuntime.bundled] folder that are not there; empty for
   /// an installed runtime with its Bare.
-  List<String> get missingFiles => [
-    bareExecutable,
-    ?bridgeBundle,
-    ?workerBundle,
-  ].where((path) => !File(path).existsSync()).toList();
+  List<String> get missingFiles =>
+      [bareExecutable, ?bridgeBundle, ?workerBundle].where((path) => !File(path).existsSync()).toList();
 
   static String _nodeModulesOf(String sdkDir) {
     // .../node_modules/@qvac/sdk -> .../node_modules

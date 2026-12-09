@@ -1,18 +1,19 @@
 import 'package:qvac/qvac.dart';
 
 import 'backend.dart';
+import 'on_device_stub.dart' if (dart.library.io) 'on_device_io.dart' show currentDevice;
 
-/// Where QVAC runs for this app: in a worker on this device, or on a QVAC
-/// server. `connectQvac` makes one after asking [QvacSupport], and falls back
-/// to the server when this device cannot run QVAC.
+/// Where QVAC runs for this app: in a worker on this device (`connectQvac`),
+/// or on a QVAC server the app chose itself ([connectQvacServer]). Nothing
+/// switches from one to the other by itself.
 ///
 /// Make one per app and hand it to every controller; the controllers never
 /// close it. Whoever made it closes it.
 sealed class QvacConnection {
   QvacConnection(this.support);
 
-  /// Why this route was taken: the device check, plus why the worker did not
-  /// start when that sent the app to the server.
+  /// What [QvacSupport] says about this device. For a server connection it
+  /// is information only: the server route does not depend on it.
   final QvacSupport support;
 
   /// Shown to the user: where the models run.
@@ -48,7 +49,15 @@ final class OnDeviceConnection extends QvacConnection {
   Future<void> close() => client.close();
 }
 
-/// A `qvac serve --openai` server, through [server].
+/// A server the app chose explicitly. Prompts, audio and documents go to
+/// that machine, so this is never picked for the app: QVAC's own promise is
+/// that no data leaves the device. A browser has no other route.
+///
+/// No request is made until the first call.
+ServerConnection connectQvacServer(Uri server, {String? apiKey}) =>
+    ServerConnection(QvacServerClient(server, apiKey: apiKey), support: QvacSupport.check(currentDevice));
+
+/// A `qvac serve --openai` server, through [server]: see [connectQvacServer].
 final class ServerConnection extends QvacConnection {
   ServerConnection(this.server, {required QvacSupport support}) : super(support);
 

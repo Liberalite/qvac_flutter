@@ -23,7 +23,8 @@ class QvacExampleApp extends StatelessWidget {
 }
 
 /// One tab per feature. Chat keeps its own on-device/server switch; the
-/// voice and search tabs share one connection made by `connectQvac`.
+/// voice and search tabs share one connection: on this device
+/// (`connectQvac`), or a server the user picks (`connectQvacServer`).
 class HomePage extends StatefulWidget {
   const HomePage({super.key, this.connection});
 
@@ -93,7 +94,8 @@ class ChatPage extends StatefulWidget {
 
 class _ChatPageState extends State<ChatPage> {
   late final QvacChatController chat = widget.controller ?? QvacChatController();
-  late Mode mode = onDeviceSupported ? Mode.onDevice : Mode.server;
+  // On this device by default; the server is only ever the user's own pick.
+  var mode = Mode.onDevice;
   final source = TextEditingController();
   final server = TextEditingController(text: 'http://127.0.0.1:11435/v1/');
   final input = TextEditingController();
@@ -131,11 +133,9 @@ class _ChatPageState extends State<ChatPage> {
     if (model.isEmpty) return;
     if (chat.backend == null || chat.backend!.onDevice != (mode == Mode.onDevice)) {
       await chat.connect(
-        // On device when QvacSupport allows it; the server URL is the fallback
-        // if this device cannot run QVAC or the worker does not start.
-        () async => mode == Mode.onDevice
-            ? startOnDevice(fallbackServer: Uri.tryParse(server.text.trim()))
-            : ServerChatBackend(Uri.parse(server.text.trim())),
+        // On this device, or an error saying why QVAC cannot run here; the
+        // server only when the user picked it.
+        () async => mode == Mode.onDevice ? startOnDevice() : ServerChatBackend(Uri.parse(server.text.trim())),
       );
       if (chat.backend == null) return;
     }
@@ -194,7 +194,6 @@ class _ChatPageState extends State<ChatPage> {
                 value: Mode.onDevice,
                 label: const Text('On this device'),
                 icon: const Icon(Icons.memory),
-                enabled: onDeviceSupported,
                 tooltip: onDeviceStatus,
               ),
               const ButtonSegment(value: Mode.server, label: Text('QVAC server'), icon: Icon(Icons.dns_outlined)),

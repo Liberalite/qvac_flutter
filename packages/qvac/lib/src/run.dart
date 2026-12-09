@@ -53,7 +53,7 @@ class _RunState<E, R> {
       onListen: start,
       onPause: () => _source?.pause(),
       onResume: () => _source?.resume(),
-      onCancel: () => _stop(const QvacException('The call was cancelled', code: 'CANCELLED')),
+      onCancel: () => _stop(QvacException.plain('CANCELLED')),
     );
   }
 
@@ -98,7 +98,7 @@ class _RunState<E, R> {
       },
       onDone: () {
         if (!result.isCompleted) {
-          _fail(const QvacException('The worker ended the stream before the call finished', code: 'STREAM_ENDED'));
+          _fail(QvacException.plain('STREAM_ENDED'));
         }
         unawaited(items.close());
       },

@@ -118,23 +118,70 @@ void main() {
         final s = QvacSupport.check(device);
         expect(s.level, level, reason: s.reason);
         expect(s.onDevice, level == QvacSupportLevel.measured || level == QvacSupportLevel.documented);
-        expect(s.recommendServer, !s.onDevice);
         expect(s.reason, isNotEmpty);
-        if (s.level == QvacSupportLevel.unsupported) expect(s.reason, contains('QVAC server'));
+        // Plain words for people: no error codes, no API levels, no server.
+        expect(s.reason, isNot(matches(RegExp(r'[A-Z]{2,}_[A-Z]|API \d'))));
+        expect(s.reason, isNot(contains('server')));
       });
     }
 
-    test('Android and iOS name what is missing against QVAC\'s own minimum', () {
-      final old = QvacSupport.check(
-        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm, osVersion: '24', isPhysicalDevice: false),
-      );
-      expect(old.reason, allOf(contains('API 24'), contains('arm'), contains('emulator'), contains('QVAC server')));
-      final fine = QvacSupport.check(
-        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '29', isPhysicalDevice: true),
-      );
-      expect(fine.reason, allOf(contains('Android 10'), contains('Bare Kit')));
-      final ios15 = QvacSupport.check(const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '15.8'));
-      expect(ios15.reason, contains('iOS 15'));
+    group('the exact words people see', () {
+      String reasonFor(QvacDevice d) => QvacSupport.check(d).reason;
+      final words = <String, (QvacDevice, String)>{
+        'Android 8 phone': (
+          const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '26', isPhysicalDevice: true),
+          'On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8.',
+        ),
+        'Android 9 phone': (
+          const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '28', isPhysicalDevice: true),
+          'On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 9.',
+        ),
+        '32-bit phone': (
+          const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm, osVersion: '31', isPhysicalDevice: true),
+          'On-device AI needs Android 10 or newer on a 64-bit phone. This phone is 32-bit.',
+        ),
+        'emulator': (
+          const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '35', isPhysicalDevice: false),
+          'On-device AI runs on real phones only, not on an emulator. Try it on a phone with Android 10 or newer.',
+        ),
+        'Android 14 phone': (
+          const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '34', isPhysicalDevice: true),
+          'On-device AI can run on this phone: QVAC supports Android 10 or newer on 64-bit phones. '
+              'This app has not been tested on a phone yet.',
+        ),
+        'iOS 16': (
+          const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '16.7'),
+          'On-device AI needs iOS 17 or newer. This device runs iOS 16.',
+        ),
+        'web': (
+          const QvacDevice.web(),
+          'On-device AI cannot run in a web browser. Open the app on a phone or computer to use it.',
+        ),
+        'macOS 12': (
+          const QvacDevice(os: QvacOs.macos, cpu: QvacCpu.arm64, osVersion: '12.7'),
+          'On-device AI needs macOS 13 or newer. This Mac runs macOS 12.7.',
+        ),
+        'phone with 3 GB': (
+          const QvacDevice(
+            os: QvacOs.android,
+            cpu: QvacCpu.arm64,
+            osVersion: '33',
+            isPhysicalDevice: true,
+            ramBytes: 3 * _gb,
+          ),
+          'On-device AI needs about 4 GB of memory. This device has 3.0 GB, so it is untested here; '
+              'small models may still work.',
+        ),
+      };
+      for (final MapEntry(key: name, value: (device, text)) in words.entries) {
+        test(name, () => expect(reasonFor(device), text));
+      }
+
+      test('the not-supported exception says the same, and keeps the code apart', () {
+        final e = QvacNotSupportedException(QvacSupport.check(words['Android 8 phone']!.$1));
+        expect(e.message, 'On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8.');
+        expect(e.code, 'UNSUPPORTED_PLATFORM');
+      });
     });
 
     test('below 4 GB of memory a documented platform becomes untested', () {
@@ -151,6 +198,15 @@ void main() {
       expect(s.reason, contains('2.0 GB'));
       expect(s.allows(), isFalse);
       expect(s.allows(allowUntested: true), isTrue);
+    });
+
+    test('a device QVAC cannot run on becomes QvacNotSupportedException, with no server in its words', () {
+      final s = QvacSupport.check(const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '16.7'));
+      final e = QvacNotSupportedException(s);
+      expect(e.code, 'UNSUPPORTED_PLATFORM');
+      expect(e.message, s.reason);
+      expect(e.support.level, QvacSupportLevel.unsupported);
+      expect(e, isA<QvacException>());
     });
 
     test('allowUntested never opens an unsupported device', () {
@@ -179,7 +235,7 @@ void main() {
       t.reply = (_) => fit('does-not-fit', 'needs 24 GB, 8 GB free');
       final no = await QvacSupport.checkFit(client, [QvacModels.QWEN3_600M_INST_Q4]);
       expect(no.level, QvacSupportLevel.unsupported);
-      expect(no.reason, allOf(contains('needs 24 GB'), contains('QVAC server')));
+      expect(no.reason, allOf(contains('needs 24 GB'), contains('smaller model'), isNot(contains('server'))));
 
       t.reply = (_) => fit('unknown');
       expect((await QvacSupport.checkFit(client, [QvacModels.QWEN3_600M_INST_Q4])).level, QvacSupportLevel.untested);

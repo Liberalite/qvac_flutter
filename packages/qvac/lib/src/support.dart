@@ -1,4 +1,5 @@
 import 'client.dart';
+import 'errors.dart';
 import 'model_catalog.dart';
 
 /// The operating systems [QvacSupport] knows.
@@ -59,6 +60,18 @@ class QvacDevice {
   }
 }
 
+/// QVAC cannot run on this device: thrown by `connectQvac` instead of
+/// switching to a server. [support] says why, in plain words, with the
+/// device as it was read. Code `UNSUPPORTED_PLATFORM`.
+class QvacNotSupportedException extends QvacException {
+  QvacNotSupportedException(this.support) : super(support.reason, code: 'UNSUPPORTED_PLATFORM');
+
+  final QvacSupport support;
+
+  @override
+  String toString() => 'QvacNotSupportedException(${support.level.name}): ${support.reason}';
+}
+
 /// How sure [QvacSupport] is that QVAC runs on a device.
 enum QvacSupportLevel {
   /// qvac_flutter has run QVAC on this kind of device and measured it.
@@ -81,23 +94,22 @@ const int _gib = 1024 * 1024 * 1024;
 ///
 /// [check] decides from the device alone (OS, version, CPU, memory) before
 /// any worker starts; [checkFit] asks the running worker whether given
-/// models fit in memory. Everything that is not [onDevice] goes through a
-/// QVAC server. Each rule and its source is in `docs/SUPPORT.md`; nothing is
-/// called supported that was neither measured nor documented by QVAC.
+/// models fit in memory. Everything that is not [onDevice] is not supported
+/// here: `connectQvac` throws [QvacNotSupportedException] with [reason], and
+/// nothing switches to a server by itself. Each rule and its source is in
+/// `docs/SUPPORT.md`; nothing is called supported that was neither measured
+/// nor documented by QVAC.
 class QvacSupport {
   const QvacSupport({required this.level, required this.reason, this.device});
 
   final QvacSupportLevel level;
 
-  /// One or two plain sentences: what was found, and what to do.
+  /// One or two plain sentences: what was found, and whether QVAC runs here.
   final String reason;
   final QvacDevice? device;
 
   /// On-device is expected to work: measured here, or documented by QVAC.
   bool get onDevice => level == QvacSupportLevel.measured || level == QvacSupportLevel.documented;
-
-  /// The QVAC server route is the one to take.
-  bool get recommendServer => !onDevice;
 
   /// Whether to start the worker here: when [onDevice], or when untested and
   /// the app opted in with [allowUntested].
@@ -120,8 +132,8 @@ class QvacSupport {
       return QvacSupport(
         level: QvacSupportLevel.untested,
         reason:
-            '${platform.reason} QVAC recommends 4 GB of memory and this device has '
-            '${(ram / _gib).toStringAsFixed(1)} GB, so it may not hold a model.',
+            'On-device AI needs about 4 GB of memory. This device has ${(ram / _gib).toStringAsFixed(1)} GB, '
+            'so it is untested here; small models may still work.',
         device: device,
       );
     }
@@ -139,89 +151,84 @@ class QvacSupport {
     ];
     final detail = why.isEmpty ? '' : ' (${why.join('; ')})';
     return switch (fit.verdict) {
-      'fits' => QvacSupport(
-        level: QvacSupportLevel.measured,
-        reason: 'The QVAC worker checked this device: $names fit in memory.',
-      ),
+      'fits' => QvacSupport(level: QvacSupportLevel.measured, reason: '$names fits in this device\'s memory.'),
       'does-not-fit' => QvacSupport(
         level: QvacSupportLevel.unsupported,
-        reason: '$names need more memory than this device has$detail. Pick a smaller model or use a QVAC server.',
+        reason:
+            '$names needs more memory than this device has free$detail. Choose a smaller model or close other apps.',
       ),
       _ => QvacSupport(
         level: QvacSupportLevel.untested,
-        reason: 'The QVAC worker could not tell whether $names fit in memory$detail.',
+        reason: 'QVAC could not tell whether $names fits in memory$detail. Loading it may still work.',
       ),
     };
   }
 
+  /// Android's name for an API level: `8` for 26, `8.1` for 27, `10` for 29.
+  static String androidName(int api) =>
+      const {21: '5', 22: '5.1', 23: '6', 24: '7', 25: '7.1', 26: '8', 27: '8.1', 28: '9', 32: '12L'}[api] ??
+      (api >= 29 ? '${api - 19}' : 'API $api');
+
   static QvacSupport _platform(QvacDevice d) {
     QvacSupport say(QvacSupportLevel level, String reason) => QvacSupport(level: level, reason: reason, device: d);
-    const server = 'Use a QVAC server.';
+    const no = QvacSupportLevel.unsupported;
     final v = d.majorVersion;
 
     switch (d.os) {
       case QvacOs.web:
-        return say(QvacSupportLevel.unsupported, 'A web browser cannot run the QVAC worker. $server');
+        return say(no, 'On-device AI cannot run in a web browser. Open the app on a phone or computer to use it.');
 
       case QvacOs.android:
-        // The app itself runs from API 24; the worker needs all three of these.
-        final gaps = [
-          if (v != null && v < 29) 'it runs API $v, below API 29',
-          if (d.cpu != QvacCpu.arm64) 'this app runs as ${d.cpu.name}, not arm64',
-          if (d.isPhysicalDevice == false) 'it is an emulator',
-        ];
-        if (gaps.isNotEmpty) {
+        if (d.isPhysicalDevice == false) {
           return say(
-            QvacSupportLevel.unsupported,
-            'QVAC needs ${minimums[QvacOs.android]}, and ${gaps.join(', ')}. $server',
+            no,
+            'On-device AI runs on real phones only, not on an emulator. Try it on a phone with Android 10 or newer.',
           );
         }
+        const needs = 'On-device AI needs Android 10 or newer on a 64-bit phone.';
+        if (v != null && v < 29) return say(no, '$needs This phone runs Android ${androidName(v)}.');
+        if (d.cpu == QvacCpu.arm) return say(no, '$needs This phone is 32-bit.');
+        if (d.cpu != QvacCpu.arm64) return say(no, '$needs This device has a different kind of processor.');
         if (v == null || d.isPhysicalDevice == null) {
           return say(
             QvacSupportLevel.untested,
-            'The Android version or the emulator check could not be read on this phone, so it is untested.',
+            'This phone\'s Android version could not be read, so on-device AI is untested here.',
           );
         }
         return say(
           QvacSupportLevel.documented,
-          'QVAC documents Android 10 (API 29) or later on arm64 phones; qvac_flutter runs the worker inside the '
-          'app on Bare Kit, and has not been measured on a phone yet.',
+          'On-device AI can run on this phone: QVAC supports Android 10 or newer on 64-bit phones. '
+          'This app has not been tested on a phone yet.',
         );
 
       case QvacOs.ios:
-        final gaps = [
-          if (v != null && v < 17) 'it runs iOS $v',
-          if (d.cpu != QvacCpu.arm64) 'its CPU is ${d.cpu.name}',
-        ];
-        return say(
-          QvacSupportLevel.unsupported,
-          'qvac_flutter cannot run QVAC on iOS yet (roadmap phase 3). '
-          '${gaps.isEmpty ? 'This device meets QVAC\'s own minimum' : 'QVAC itself needs ${minimums[QvacOs.ios]}, and ${gaps.join(', ')}'}. '
-          '$server',
-        );
+        if (v != null && v < 17) return say(no, 'On-device AI needs iOS 17 or newer. This device runs iOS $v.');
+        if (d.cpu != QvacCpu.arm64) return say(no, 'On-device AI does not run on this device\'s processor.');
+        return say(no, 'On-device AI is not available on iPhone and iPad in this version yet. It is planned next.');
 
       case QvacOs.macos:
         if (v != null && v < 13) {
-          return say(
-            QvacSupportLevel.unsupported,
-            'QVAC\'s engine is built for macOS 13.0 or later (read from its binaries) and QVAC documents macOS 14; '
-            'this Mac runs ${d.osVersion}. $server',
-          );
+          return say(no, 'On-device AI needs macOS 13 or newer. This Mac runs macOS ${d.osVersion}.');
         }
         if (d.cpu == QvacCpu.arm64) {
-          if (v == null) return say(QvacSupportLevel.untested, 'The macOS version could not be read.');
+          if (v == null) {
+            return say(
+              QvacSupportLevel.untested,
+              'This Mac\'s macOS version could not be read, so on-device AI is untested here.',
+            );
+          }
           if (v >= 26) {
-            return say(QvacSupportLevel.measured, 'Measured by qvac_flutter on Apple silicon with macOS 26.');
+            return say(QvacSupportLevel.measured, 'On-device AI runs on this Mac. It was tested on macOS 26.');
           }
           if (v >= 14) {
             return say(
               QvacSupportLevel.documented,
-              'QVAC documents macOS 14 or later on Apple silicon; qvac_flutter itself was measured on macOS 26 only.',
+              'On-device AI can run on this Mac: QVAC supports macOS 14 or newer.',
             );
           }
           return say(
             QvacSupportLevel.untested,
-            'QVAC\'s binaries load on macOS 13, but QVAC documents macOS 14 or later; not tried on 13.',
+            'On-device AI may run on macOS 13, but QVAC supports macOS 14 or newer and it was not tested on 13.',
           );
         }
         if (d.cpu == QvacCpu.x64 && d.hardwareCpu == QvacCpu.arm64) {
@@ -229,75 +236,68 @@ class QvacSupport {
           if (v != null && v >= 26) {
             return say(
               QvacSupportLevel.measured,
-              'This x64 app runs under Rosetta 2. qvac_flutter measured QVAC\'s Intel build that way on Apple '
-              'silicon with macOS 26: it still uses the GPU, though its first start is slower.',
+              'On-device AI runs on this Mac through Rosetta. It was tested that way on macOS 26; '
+              'the first start is slower.',
             );
           }
           return say(
             QvacSupportLevel.untested,
-            'This x64 app runs under Rosetta 2; QVAC\'s Intel build was measured that way on macOS 26 only.',
+            'This app runs through Rosetta. On-device AI was tested that way on macOS 26 only.',
           );
         }
         if (d.cpu == QvacCpu.x64) {
           return say(
             QvacSupportLevel.untested,
-            'QVAC documents Apple silicon only. Its engine has an Intel build (@qvac/fabric-darwin-x64) that '
-            'qvac_flutter ran under Rosetta 2 on Apple silicon, never on an Intel Mac or its graphics.',
+            'On-device AI is untested on Intel Macs: QVAC supports Macs with Apple chips.',
           );
         }
-        return say(QvacSupportLevel.unsupported, 'QVAC has no build for macOS on ${d.cpu.name}. $server');
+        return say(no, 'On-device AI does not run on this Mac\'s processor.');
 
       case QvacOs.windows:
         if (d.cpu == QvacCpu.arm64) {
           return say(
-            QvacSupportLevel.unsupported,
-            'QVAC has no Windows on ARM build of its engine (no @qvac/fabric-win32-arm64 on npm). An x64 build of '
-            'this app could run under Windows\' x64 emulation, untested. $server',
+            no,
+            'On-device AI needs a Windows PC with an Intel or AMD processor. QVAC does not run on Windows on ARM yet.',
           );
         }
         if (d.cpu != QvacCpu.x64) {
-          return say(QvacSupportLevel.unsupported, 'QVAC has no build for Windows on ${d.cpu.name}. $server');
+          return say(no, 'On-device AI needs a 64-bit Windows PC with an Intel or AMD processor.');
         }
-        if (v != null && v < 10) {
-          return say(QvacSupportLevel.unsupported, 'QVAC needs Windows 10 or later. $server');
-        }
+        if (v != null && v < 10) return say(no, 'On-device AI needs Windows 10 or newer.');
         if (d.hardwareCpu == QvacCpu.arm64) {
           return say(
             QvacSupportLevel.untested,
-            'This is Windows on ARM running the x64 build under Windows\' emulation; QVAC has no ARM build for '
-            'Windows and this path is untested.',
+            'This PC has an ARM processor and runs the app through Windows\' emulation. On-device AI is untested that way.',
           );
         }
         return say(
           QvacSupportLevel.documented,
-          'QVAC documents Windows 10 or later on x64 (Vulkan or CUDA); qvac_flutter has not run on Windows yet.',
+          'On-device AI can run on this PC: QVAC supports Windows 10 or newer. '
+          'This app has not been tested on Windows yet.',
         );
 
       case QvacOs.linux:
         if (d.cpu != QvacCpu.x64 && d.cpu != QvacCpu.arm64) {
-          return say(QvacSupportLevel.unsupported, 'QVAC has no build for Linux on ${d.cpu.name}. $server');
+          return say(no, 'On-device AI needs a 64-bit processor on Linux.');
         }
         if (d.linuxDistro == 'ubuntu' && v != null) {
           if (v >= 22) {
             return say(
               QvacSupportLevel.documented,
-              'QVAC documents Ubuntu 22 or later on x64 and arm64 (Vulkan, CUDA, ROCm); qvac_flutter has not run '
-              'on Linux yet.',
+              'On-device AI can run on this computer: QVAC supports Ubuntu 22.04 or newer. '
+              'This app has not been tested on Linux yet.',
             );
           }
-          return say(
-            QvacSupportLevel.unsupported,
-            'QVAC documents Ubuntu 22 or later; this is Ubuntu ${d.osVersion}. $server',
-          );
+          return say(no, 'On-device AI needs Ubuntu 22.04 or newer. This computer runs Ubuntu ${d.osVersion}.');
         }
+        final name = [d.linuxDistro ?? 'this Linux', ?d.osVersion].join(' ');
         return say(
           QvacSupportLevel.untested,
-          'QVAC documents Ubuntu 22 or later; ${d.linuxDistro ?? 'this distribution'} ${d.osVersion ?? ''} is untested.'
-              .replaceAll('  ', ' '),
+          'On-device AI is untested on $name: QVAC supports Ubuntu 22.04 or newer.',
         );
 
       case QvacOs.other:
-        return say(QvacSupportLevel.unsupported, 'QVAC does not run on this operating system. $server');
+        return say(no, 'On-device AI does not run on this operating system.');
     }
   }
 

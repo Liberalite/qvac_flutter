@@ -136,7 +136,15 @@ void main() {
       fake.answer = false;
       final pending = expectLater(
         worker.call({'type': 'heartbeat'}),
-        throwsA(isA<RpcException>().having((e) => e.code, 'code', 'WORKER_CRASHED')),
+        throwsA(
+          isA<RpcException>()
+              .having((e) => e.code, 'code', 'WORKER_CRASHED')
+              .having(
+                (e) => plainError(e),
+                'shown',
+                'On-device AI stopped unexpectedly. Close the app fully and open it again to restart it.',
+              ),
+        ),
       );
       await fake.exited(fake.id, code: 3, message: 'addon crashed');
       await pending;
@@ -169,51 +177,74 @@ void main() {
     });
   });
 
-  group('connectQvac on Android', () {
-    final server = Uri.parse('http://127.0.0.1:9');
-
+  group('connectQvac on Android: on the phone or not at all', () {
     test('a supported phone runs QVAC in the app', () async {
-      final c = await connectQvac(server: server, device: _phone);
-      expect(c, isA<OnDeviceConnection>());
+      final c = await connectQvac(device: _phone);
       expect(c.onDevice, isTrue);
       expect(c.description, contains('Android aio runtime'));
       await c.close();
       expect(fake.calls.map((c) => c.method), ['start', 'stop']);
     });
 
-    test('a worker the plugin refuses sends the app to the server, with the reason', () async {
-      fake.startError = PlatformException(code: 'UNSUPPORTED_DEVICE', message: 'This is an Android emulator.');
-      final c = await connectQvac(server: server, device: _phone);
-      expect(c, isA<ServerConnection>());
-      expect(c.support.reason, allOf(contains('UNSUPPORTED_DEVICE'), contains('emulator')));
-      await c.close();
-    });
-
-    test('without a server the refusal is thrown', () async {
-      fake.startError = PlatformException(code: 'WORKER_UNCLEAN', message: 'Restart the app.');
+    test('a phone the plugin refuses gets QvacNotSupportedException with the plugin\'s words', () async {
+      // getprop said Android 15; the plugin's own Build check found Android 8.
+      fake.startError = PlatformException(
+        code: 'UNSUPPORTED_DEVICE',
+        message: 'On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8.0.0.',
+        details: {'sdkInt': 26, 'release': '8.0.0', 'is64Bit': true, 'arm64': true, 'emulator': false},
+      );
       await expectLater(
         connectQvac(device: _phone),
-        throwsA(isA<QvacException>().having((e) => e.code, 'code', 'WORKER_UNCLEAN')),
+        throwsA(
+          isA<QvacNotSupportedException>()
+              .having((e) => e.support.level, 'level', QvacSupportLevel.unsupported)
+              .having(
+                (e) => e.message,
+                'message',
+                'On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8.',
+              ),
+        ),
+      );
+    });
+
+    test('a worker that fails to start throws its own error', () async {
+      fake.startError = PlatformException(code: 'WORKER_TIMEOUT', details: 'Worker timed out before ready');
+      await expectLater(
+        connectQvac(device: _phone),
+        throwsA(
+          isA<QvacWorkerException>()
+              .having((e) => e.code, 'code', 'WORKER_TIMEOUT')
+              .having(
+                (e) => e.message,
+                'message',
+                'On-device AI took too long to start. Close other apps to free memory, then try again.',
+              )
+              .having((e) => e.details['reason'], 'reason', 'Worker timed out before ready'),
+        ),
       );
     });
 
     final unsupported = {
-      'Android 9 (API 28)': const QvacDevice(
-        os: QvacOs.android,
-        cpu: QvacCpu.arm64,
-        osVersion: '28',
-        isPhysicalDevice: true,
+      'Android 9 (API 28)': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '28', isPhysicalDevice: true),
+        'On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 9.',
       ),
-      'a 32-bit phone': const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm, osVersion: '31', isPhysicalDevice: true),
-      'an emulator': const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '35', isPhysicalDevice: false),
+      'a 32-bit phone': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm, osVersion: '31', isPhysicalDevice: true),
+        'On-device AI needs Android 10 or newer on a 64-bit phone. This phone is 32-bit.',
+      ),
+      'an emulator': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '35', isPhysicalDevice: false),
+        'On-device AI runs on real phones only, not on an emulator. Try it on a phone with Android 10 or newer.',
+      ),
     };
-    for (final MapEntry(key: name, value: device) in unsupported.entries) {
-      test('$name goes to the server without starting a worker', () async {
-        final c = await connectQvac(server: server, device: device);
-        expect(c, isA<ServerConnection>());
-        expect(c.support.reason, contains('QVAC server'));
+    for (final MapEntry(key: name, value: (device, words)) in unsupported.entries) {
+      test('$name is told in plain words, and no worker starts', () async {
+        await expectLater(
+          connectQvac(device: device),
+          throwsA(isA<QvacNotSupportedException>().having((e) => e.message, 'message', words)),
+        );
         expect(fake.calls, isEmpty);
-        await c.close();
       });
     }
   });

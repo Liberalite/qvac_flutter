@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:qvac/qvac.dart';
 
+import 'feature_controller.dart' show unknownServerModel;
+
 /// One way to run chat through QVAC. Both implementations expose the same
 /// stream, so an app's UI does not care which one it holds.
 abstract interface class QvacChatBackend {
@@ -67,7 +69,7 @@ class ServerChatBackend implements QvacChatBackend {
   Future<void> loadModel(String source) async {
     final aliases = await client.models();
     if (!aliases.contains(source)) {
-      throw QvacException('The server has no model "$source". It offers: ${aliases.join(', ')}', code: 'UNKNOWN_MODEL');
+      throw unknownServerModel(source, aliases);
     }
     _model = source;
   }
@@ -75,7 +77,7 @@ class ServerChatBackend implements QvacChatBackend {
   @override
   Stream<ChatChunk> chat(List<ChatMessage> history) async* {
     final model = _model;
-    if (model == null) throw const QvacException('Load a model first', code: 'NO_MODEL');
+    if (model == null) throw const QvacException('Load a model first.', code: 'NO_MODEL');
     final clock = Stopwatch()..start();
     double? firstToken;
     int? tokens;
@@ -130,7 +132,7 @@ class ClientChatBackend implements QvacChatBackend {
   @override
   Stream<ChatChunk> chat(List<ChatMessage> history) async* {
     final modelId = _modelId;
-    if (modelId == null) throw const QvacException('Load a model first', code: 'NO_MODEL');
+    if (modelId == null) throw const QvacException('Load a model first.', code: 'NO_MODEL');
     await for (final event in client.completion(modelId: modelId, history: history)) {
       switch (event.type) {
         case CompletionEventType.contentDelta:

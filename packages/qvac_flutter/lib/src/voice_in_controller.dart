@@ -94,7 +94,7 @@ class QvacVoiceInController extends QvacFeatureController {
   /// the text to [transcript].
   Future<void> transcribeRecording(List<int> audio) => run(() async {
     final id = modelId;
-    if (id == null) throw const QvacException('Load a speech model first', code: 'NO_MODEL');
+    if (id == null) throw const QvacException('Load a speech model first.', code: 'NO_MODEL');
     final text = switch (connection) {
       OnDeviceConnection(:final client) => (await client.transcribe(
         modelId: id,

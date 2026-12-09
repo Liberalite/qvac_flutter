@@ -76,7 +76,7 @@ class QvacSearchController extends QvacFeatureController {
 
   Future<List<List<double>>> _embed(List<String> texts) async {
     final id = modelId;
-    if (id == null) throw const QvacException('Load an embedding model first', code: 'NO_MODEL');
+    if (id == null) throw const QvacException('Load a search model first.', code: 'NO_MODEL');
     return switch (connection) {
       OnDeviceConnection(:final client) => (await client.embedBatch(modelId: id, inputs: texts)).embedding,
       ServerConnection(:final server) => await server.embeddings(model: id, input: texts),
@@ -91,8 +91,9 @@ class QvacSearchController extends QvacFeatureController {
   static double _dot(List<double> a, List<double> b) {
     if (a.length != b.length) {
       throw QvacException(
-        'Vectors of ${a.length} and ${b.length} numbers: was the model changed?',
+        'The documents were indexed with a different search model. Add them again with this model.',
         code: 'DIM_MISMATCH',
+        details: {'query': a.length, 'document': b.length},
       );
     }
     var s = 0.0;

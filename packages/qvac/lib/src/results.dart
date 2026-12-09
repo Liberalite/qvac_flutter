@@ -139,11 +139,7 @@ class CompletionFolder {
             if (event.stopReason == 'error') {
               final error = e['error'];
               final message = error is Map ? error['message'] : null;
-              throw QvacException(
-                'Completion failed: ${message ?? 'no reason given'}',
-                code: 'COMPLETION_FAILED',
-                details: e,
-              );
+              throw QvacException.plain('COMPLETION_FAILED', details: {...e, 'reason': ?message});
             }
           case CompletionEventType.rawDelta:
           case CompletionEventType.unknown:
@@ -186,7 +182,7 @@ class EmbedBatchResult {
 EmbedResult embedResultOf(Map<String, Object?> reply) {
   final raw = reply['embedding'];
   if (reply['success'] == false || raw is! List) {
-    throw QvacException('Embedding failed: ${reply['error'] ?? 'no vector'}', code: 'EMBED_FAILED', details: reply);
+    throw QvacException.plain('EMBED_FAILED', details: reply);
   }
   // A one-text request may come back as [[...]] from older workers.
   final vector = raw.isNotEmpty && raw.first is List ? raw.first : raw;
@@ -196,7 +192,7 @@ EmbedResult embedResultOf(Map<String, Object?> reply) {
 EmbedBatchResult embedBatchResultOf(Map<String, Object?> reply) {
   final raw = reply['embedding'];
   if (reply['success'] == false || raw is! List) {
-    throw QvacException('Embedding failed: ${reply['error'] ?? 'no vectors'}', code: 'EMBED_FAILED', details: reply);
+    throw QvacException.plain('EMBED_FAILED', details: reply);
   }
   return EmbedBatchResult([for (final v in raw) _vector(v)], stats: reply['stats'] as Map<String, Object?>?);
 }

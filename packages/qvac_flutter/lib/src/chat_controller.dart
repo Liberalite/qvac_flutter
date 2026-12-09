@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:qvac/qvac.dart';
 
 import 'backend.dart';
+import 'feature_controller.dart' show plainError;
 
 /// One message in the conversation as the UI shows it.
 class ChatTurn {
@@ -42,7 +43,7 @@ class QvacChatController extends ChangeNotifier {
 
   Future<void> loadModel(String source) => _run(() async {
     final backend = _backend;
-    if (backend == null) throw const QvacException('Connect first', code: 'NOT_CONNECTED');
+    if (backend == null) throw const QvacException('Connect to QVAC first.', code: 'NOT_CONNECTED');
     await backend.loadModel(source);
     modelSource = source;
   });
@@ -73,7 +74,7 @@ class QvacChatController extends ChangeNotifier {
             notifyListeners();
           },
           onError: (Object e) {
-            error = '$e';
+            error = plainError(e);
             if (!done.isCompleted) done.complete();
           },
           onDone: () {
@@ -110,7 +111,7 @@ class QvacChatController extends ChangeNotifier {
     try {
       await action();
     } on Object catch (e) {
-      error = '$e';
+      error = plainError(e);
     } finally {
       busy = false;
       notifyListeners();

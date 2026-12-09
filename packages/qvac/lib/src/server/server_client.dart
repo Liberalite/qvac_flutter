@@ -16,7 +16,7 @@ import '../results.dart';
 class QvacServerClient {
   QvacServerClient(Uri baseUrl, {this.apiKey, http.Client? httpClient})
     : baseUrl = baseUrl.path.endsWith('/') ? baseUrl : baseUrl.replace(path: '${baseUrl.path}/'),
-      _http = httpClient ?? http.Client();
+      _http = _PlainErrors(httpClient ?? http.Client());
 
   /// The server's `/v1/` root, such as `http://127.0.0.1:11435/v1/`.
   final Uri baseUrl;
@@ -158,7 +158,7 @@ class QvacServerClient {
     if (response.statusCode != 200) throw _httpError(response.statusCode, response.body);
     final json = jsonDecode(response.body);
     if (json is! Map<String, Object?>) {
-      throw const QvacException('Server replied with a non-object', code: 'INVALID_REPLY');
+      throw QvacException.plain('INVALID_REPLY', details: {'body': response.body});
     }
     return json;
   }
@@ -173,12 +173,36 @@ class QvacServerClient {
     final error = parsed is Map ? parsed['error'] : null;
     final message = error is Map ? error['message'] : null;
     final code = error is Map ? error['code'] : null;
+    final plain =
+        plainErrorMessage('HTTP_$status') ??
+        (status >= 500
+            ? 'The QVAC server failed while answering. Try again; if it keeps failing, check the server.'
+            : 'The QVAC server could not do this. Check the request and try again.');
     return QvacException(
-      message is String ? message : 'HTTP $status',
+      plain,
       code: code is String ? code : 'HTTP_$status',
-      details: {'status': status, 'body': body},
+      details: {'status': status, 'serverMessage': ?message, 'body': body},
     );
   }
+}
+
+/// Turns a failed connection (`ClientException`: refused, no route, DNS)
+/// into a plain `SERVER_UNREACHABLE` [QvacException] for every request.
+class _PlainErrors extends http.BaseClient {
+  _PlainErrors(this._inner);
+  final http.Client _inner;
+
+  @override
+  Future<http.StreamedResponse> send(http.BaseRequest request) async {
+    try {
+      return await _inner.send(request);
+    } on http.ClientException catch (e) {
+      throw QvacException.plain('SERVER_UNREACHABLE', details: {'url': request.url.origin, 'reason': e.message});
+    }
+  }
+
+  @override
+  void close() => _inner.close();
 }
 
 /// One streamed chunk of `/v1/chat/completions`.

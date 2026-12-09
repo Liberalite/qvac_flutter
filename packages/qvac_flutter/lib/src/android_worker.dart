@@ -64,7 +64,8 @@ class QvacAndroidRuntime {
 ///
 /// One worker per app at a time. The plugin refuses to start one below
 /// Android 10 (API 29), in a process that is not 64-bit ARM, or on an
-/// emulator (`UNSUPPORTED_DEVICE`): `connectQvac` then uses a QVAC server.
+/// emulator (`UNSUPPORTED_DEVICE`): `connectQvac` then throws
+/// [QvacNotSupportedException] with that reason. It never uses a server.
 class QvacAndroidWorker implements QvacTransport {
   QvacAndroidWorker._(this._id, this._rpc, this.runtime);
 
@@ -108,7 +109,7 @@ class QvacAndroidWorker implements QvacTransport {
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     if (_current != null) {
-      throw const QvacWorkerException('A QVAC worker is already running in this app.', code: 'ALREADY_RUNNING');
+      throw QvacWorkerException.plain('ALREADY_RUNNING');
     }
     final rpc = RpcClient((frame) => unawaited(_ipc.send(ByteData.sublistView(frame))));
     _ipc.setMessageHandler((data) async {
@@ -129,12 +130,18 @@ class QvacAndroidWorker implements QvacTransport {
           const {};
     } on PlatformException catch (e) {
       _target = null;
-      throw QvacWorkerException(e.message ?? 'The QVAC worker did not start', code: e.code);
+      // The plugin's message is already a plain sentence; its technical reason
+      // comes in `details`.
+      throw QvacWorkerException(
+        e.message ?? plainErrorMessage(e.code) ?? plainErrorMessage('WORKER_EXITED')!,
+        code: e.code,
+        details: {'reason': ?e.details},
+      );
     } on MissingPluginException {
       _target = null;
-      throw const QvacWorkerException(
-        'The qvac_flutter Android plugin is not registered in this app, so no QVAC worker can start here.',
-        code: 'RUNTIME_NOT_FOUND',
+      throw QvacWorkerException.plain(
+        'RUNTIME_NOT_FOUND',
+        details: const {'reason': 'the qvac_flutter Android plugin is not registered in this app'},
       );
     }
 
@@ -158,16 +165,16 @@ class QvacAndroidWorker implements QvacTransport {
           .timeout(startTimeout);
       if (configured['success'] != true) {
         await worker.close();
-        throw QvacWorkerException('Worker refused its config: ${configured['error']}', code: 'SET_CONFIG_FAILED');
+        throw QvacWorkerException.plain('SET_CONFIG_FAILED', details: configured);
       }
     } on TimeoutException {
       await worker.close();
-      throw const QvacWorkerException('Worker did not apply its config in time', code: 'WORKER_TIMEOUT');
+      throw QvacWorkerException.plain('WORKER_TIMEOUT', details: const {'reason': 'did not apply its config in time'});
     } on RpcException catch (e) {
       await worker.close();
-      throw QvacWorkerException(
-        'Worker failed while applying its config: ${e.message}',
-        code: e.code,
+      throw QvacWorkerException.plain(
+        'WORKER_EXITED',
+        details: {'reason': 'failed while applying its config: ${e.detail}', 'rpcCode': e.code},
         exitCode: worker._exitCode,
       );
     }

@@ -21,10 +21,9 @@ void main() {
   test(
     'a bundled runtime folder, with no JavaScript on disk, starts a worker and chats',
     () async {
-      final scripts = Directory(bundle!)
-          .listSync(recursive: true)
-          .where((f) => RegExp(r'\.(m|c)?js$').hasMatch(f.path))
-          .toList();
+      final scripts = Directory(
+        bundle!,
+      ).listSync(recursive: true).where((f) => RegExp(r'\.(m|c)?js$').hasMatch(f.path)).toList();
       expect(scripts, isEmpty, reason: 'the folder carries bundles and native add-ons only');
 
       final worker = await QvacWorker.start(runtime: QvacRuntime.bundled(bundle));
@@ -33,17 +32,22 @@ void main() {
       expect(worker.runtime.nodeModulesDir, isNull);
       expect(worker.runtime.sdkVersion, supportedSdkVersion);
 
-      final modelId = await client.loadModel(modelSrc: model!, modelType: ModelType.llm, modelConfig: {'ctxSize': 2048});
-      final reply = (await client
-              .completion(
-                modelId: modelId,
-                history: [const ChatMessage.user('Reply with the single word: ready')],
-                generationParams: {'temperature': 0, 'predict': 16},
-              )
-              .where((e) => e.type == CompletionEventType.contentDelta)
-              .map((e) => e.text)
-              .toList())
-          .join();
+      final modelId = await client.loadModel(
+        modelSrc: model!,
+        modelType: ModelType.llm,
+        modelConfig: {'ctxSize': 2048},
+      );
+      final reply =
+          (await client
+                  .completion(
+                    modelId: modelId,
+                    history: [const ChatMessage.user('Reply with the single word: ready')],
+                    generationParams: {'temperature': 0, 'predict': 16},
+                  )
+                  .where((e) => e.type == CompletionEventType.contentDelta)
+                  .map((e) => e.text)
+                  .toList())
+              .join();
       printOnFailure('reply: $reply');
       expect(reply.toLowerCase(), contains('ready'));
       await client.close();

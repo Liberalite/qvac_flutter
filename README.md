@@ -1,7 +1,7 @@
 # qvac_flutter
 
 **Run [QVAC](https://qvac.tether.io/) local AI from Dart and Flutter.**
-On desktop the app talks to the QVAC worker directly, with no Node.js and no HTTP server. On every other platform, the web included, it talks to a `qvac serve` server.
+On the device (desktop, and Android 10+ phones) the app talks to the QVAC worker directly, with no Node.js and no HTTP server, and nothing leaves the device. Where QVAC cannot run, `connectQvac` says so with the plain reason. A `qvac serve` server is only ever the app's explicit choice (`connectQvacServer`), and the web's only route.
 
 > Unofficial and community-built. Not made or endorsed by Tether. Preview quality: APIs will change.
 
@@ -11,17 +11,17 @@ On desktop the app talks to the QVAC worker directly, with no Node.js and no HTT
 
 ## What works today
 
-| Platform | On-device (QVAC worker) | Through a QVAC server |
+| Platform | On-device (QVAC worker) | Through a QVAC server (only if the app chooses one) |
 |---|---|---|
 | macOS (Apple silicon) | **Works.** Tested here, including the Flutter app. | **Works.** Tested here. |
 | macOS, x64 app under Rosetta 2 | **Works**, on the GPU: 125 tok/s, measured here | Works |
 | Intel Mac | Untested: QVAC documents Apple silicon only ([SUPPORT.md](docs/SUPPORT.md#intel-macs)) | Works |
 | Linux, Windows | Same code path as macOS. Not yet run on those systems. | Same code as macOS. |
-| Android 10+, arm64 phone | **Built, not yet run on a phone:** the worker runs in the app on Bare Kit behind a byte pipe; the arm64 APK builds and carries it ([SUPPORT.md](docs/SUPPORT.md#android)). Older, 32-bit phones and emulators use the server. | Works (HTTP) |
+| Android 10+, arm64 phone | **Built, not yet run on a phone:** the worker runs in the app on Bare Kit behind a byte pipe; the arm64 APK builds and carries it ([SUPPORT.md](docs/SUPPORT.md#android)). Older and 32-bit phones and emulators: not supported, with the reason. | Works (HTTP) |
 | iOS | Planned: bare-kit-swift behind the same pipe ([roadmap](docs/ROADMAP.md#phase-3-ios)) | Works (HTTP) |
 | Web | Not possible: a browser has no Bare runtime | Works (HTTP); the example builds for web |
 
-Every OS, version and CPU, each marked measured or from QVAC's docs, is in [docs/SUPPORT.md](docs/SUPPORT.md). `QvacSupport` applies that table at run time, and `connectQvac` sends any device that cannot run QVAC to a QVAC server instead of failing.
+Every OS, version and CPU, each marked measured or from QVAC's docs, is in [docs/SUPPORT.md](docs/SUPPORT.md). `QvacSupport` applies that table at run time. `connectQvac` runs QVAC on the device only: where it cannot run, it throws `QvacNotSupportedException` with the plain reason, and it never switches to a server by itself (owner decision, 2026-12-09: QVAC's promise is that no data leaves the device).
 
 Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0.26.0 and Bare 1.40.0. Details are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -129,7 +129,9 @@ final support = QvacSupport.check(detectQvacDevice());
 
 One runnable example per call is in [`packages/qvac/example`](packages/qvac/example): `qvac_chat`, `qvac_transcribe`, `qvac_speak`, `qvac_translate`, `qvac_ocr`, `qvac_search`, `qvac_diffusion`, `qvac_finetune`, `qvac_registry`, `qvac_support`.
 
-### Any platform, through a QVAC server
+### A QVAC server, only by explicit choice
+
+Prompts go to that machine, so qvac_flutter never picks this route for you. It is the web's only route.
 
 ```dart
 import 'package:qvac/qvac.dart';
@@ -147,7 +149,7 @@ cd packages/qvac_flutter/example
 flutter run -d macos   # or windows, linux, chrome, an Android or iOS device
 ```
 
-Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. The other tabs run voice in, voice out and search on one connection that `connectQvac` makes (on this device when it can, else the server), and **Device** shows what `QvacSupport` says about this machine. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
+Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. The other tabs run voice in, voice out and search on one connection: **Run on this device** (`connectQvac`), or **Use this server** when the user picks one (`connectQvacServer`), and **Device** shows what `QvacSupport` says about this machine. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
 
 On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_flutter/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model file must sit inside the app's container, `~/Library/Containers/io.github.liberalite.qvacFlutterExample/Data/`, or come from the QVAC registry.
 
@@ -181,7 +183,8 @@ dart pub get
 1. **Desktop production (in progress):** done: typed Dart generated from the contract, registry models with download progress, the fit check, duplex streams with live transcription, and a signed, sandboxed macOS app that carries Bare and the bundled worker. Left: speech output helpers, the Windows and Linux app folders, CI on three systems.
 2. **Android (built, waiting for a phone):** Bare Kit runs Tether's own Android worker; Kotlin only pipes bytes, so the same Dart `bare-rpc` client runs on every platform. Left: the run on a phone.
 3. **iOS:** bare-kit-swift behind the same byte pipe.
-4. **Web:** server route today; an in-browser WebGPU engine is a research question for the QVAC team.
+4. **Web:** a server the app chooses is the only route today; an in-browser WebGPU engine is a research question for the QVAC team.
+5. **Later:** QVAC's peer-to-peer offload (`startRpcServer` / `discoverRpcServers`) for phones that can run QVAC but are slow.
 
 Each phase has its steps, size estimate and exit test in [docs/ROADMAP.md](docs/ROADMAP.md). What was read to build this, with versions and commits, is in [docs/SCAN.md](docs/SCAN.md).
 

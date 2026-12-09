@@ -33,7 +33,7 @@ android {
         jniLibs {
             // QVAC's add-ons are arm64-v8a only, so Bare Kit for any other ABI can
             // never run (75.2 MB measured). Flutter keeps its 32-bit and x86_64
-            // libraries, so those phones still install the app and use a QVAC server.
+            // libraries, so those phones still install the app and are told QVAC cannot run there.
             excludes += setOf("lib/armeabi-v7a/libbare-kit.so", "lib/x86/libbare-kit.so", "lib/x86_64/libbare-kit.so")
         }
     }

@@ -103,9 +103,13 @@ class QvacFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun start(call: MethodCall, result: MethodChannel.Result) {
-        refusal()?.let { (code, message) -> return result.error(code, message, null) }
+        refusal()?.let { (code, message) -> return result.error(code, message, deviceFacts()) }
         if (session != null || starting) {
-            return result.error("ALREADY_RUNNING", "A QVAC worker is already running in this app.", null)
+            return result.error(
+                "ALREADY_RUNNING",
+                "On-device AI is already running in this app. Use the connection you have, or close it first.",
+                null,
+            )
         }
         val timeoutMs = call.argument<Number>("startTimeoutMs")?.toLong() ?: 60_000L
         val graceMs = call.argument<Number>("graceMs")?.toLong() ?: 10_000L
@@ -128,7 +132,8 @@ class QvacFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 if (code in UNREPORTED_EXIT_CODES) uncleanStop = true
                 main.post {
                     starting = false
-                    result.error(code ?: "WORKER_SPAWN_FAILED", "QVAC worker did not start: ${error.message ?: error}", null)
+                    // No message: Dart words it from the code; the technical reason rides along.
+                    result.error(code ?: "WORKER_SPAWN_FAILED", null, error.message ?: error.toString())
                 }
                 return@launch
             }
@@ -197,26 +202,41 @@ class QvacFlutterPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         return code
     }
 
-    // Why this device or process cannot start a worker, checked before any QVAC
-    // or Bare Kit class is touched (they are built for API 29 and arm64 only).
+    // Why this device or process cannot start a worker, in plain words, checked
+    // before any QVAC or Bare Kit class is touched (they are built for API 29 and
+    // arm64 only). Dart words it again from [deviceFacts] with QvacSupport, so the
+    // sentence people read has one source; these are its fallback.
     private fun refusal(): Pair<String, String>? {
-        if (Build.VERSION.SDK_INT < 29) {
-            return "UNSUPPORTED_DEVICE" to
-                "This phone runs Android API ${Build.VERSION.SDK_INT}; QVAC needs Android 10 (API 29) or later."
-        }
-        if (!android.os.Process.is64Bit() || "arm64-v8a" !in Build.SUPPORTED_64_BIT_ABIS) {
-            return "UNSUPPORTED_DEVICE" to
-                "QVAC needs a 64-bit ARM (arm64-v8a) phone; this app runs on ${Build.SUPPORTED_ABIS.joinToString()}."
-        }
+        val needs = "On-device AI needs Android 10 or newer on a 64-bit phone."
         if (isEmulator()) {
-            return "UNSUPPORTED_DEVICE" to "This is an Android emulator; QVAC runs on physical phones only."
+            return "UNSUPPORTED_DEVICE" to
+                "On-device AI runs on real phones only, not on an emulator. Try it on a phone with Android 10 or newer."
+        }
+        if (Build.VERSION.SDK_INT < 29) {
+            return "UNSUPPORTED_DEVICE" to "$needs This phone runs Android ${Build.VERSION.RELEASE}."
+        }
+        if (!android.os.Process.is64Bit() || Build.SUPPORTED_64_BIT_ABIS.isEmpty()) {
+            return "UNSUPPORTED_DEVICE" to "$needs This phone is 32-bit."
+        }
+        if ("arm64-v8a" !in Build.SUPPORTED_64_BIT_ABIS) {
+            return "UNSUPPORTED_DEVICE" to "$needs This device has a different kind of processor."
         }
         if (uncleanStop) {
             return "WORKER_UNCLEAN" to
-                "A QVAC worker in this app stopped before its cleanup finished; restart the app to start a new one."
+                "On-device AI stopped unexpectedly earlier. Close the app fully and open it again to restart it."
         }
         return null
     }
+
+    // The facts behind a refusal, for Dart's QvacSupport and for app code.
+    private fun deviceFacts(): Map<String, Any> = mapOf(
+        "sdkInt" to Build.VERSION.SDK_INT,
+        "release" to Build.VERSION.RELEASE,
+        "is64Bit" to (android.os.Process.is64Bit() && Build.SUPPORTED_64_BIT_ABIS.isNotEmpty()),
+        "arm64" to ("arm64-v8a" in Build.SUPPORTED_64_BIT_ABIS),
+        "emulator" to isEmulator(),
+        "abis" to Build.SUPPORTED_ABIS.toList(),
+    )
 
     private fun isEmulator(): Boolean {
         val hardware = Build.HARDWARE.lowercase()

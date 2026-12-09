@@ -125,7 +125,7 @@ On macOS the example's build phase copies the folder into `Contents/Resources/qv
 
 ## 4. The server route
 
-`qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the only route for browsers, today's route for iOS, and the fallback for Android phones that cannot run the worker. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
+`qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the web's only route and, anywhere else, an app's explicit choice through `connectQvacServer`: nothing in qvac_flutter switches to it, since prompts then leave the device. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
 
 ## 5. The SDK layer and the Flutter layer
 
@@ -137,25 +137,29 @@ flowchart TB
   CTRL --> CONN["QvacConnection (one per app)"]
   CONN --> OD["OnDeviceConnection<br/>QvacClient over QvacWorker"]
   CONN --> SV["ServerConnection<br/>QvacServerClient (every platform)"]
-  SUP["QvacSupport.check(detectQvacDevice())<br/>OS, version, CPU, memory"] --> CQ["connectQvac(server: ...)"]
+  SUP["QvacSupport.check(detectQvacDevice())<br/>OS, version, CPU, memory"] --> CQ["connectQvac()"]
   CQ -- "on device: measured or QVAC docs" --> OD
-  CQ -- "otherwise, or the worker fails" --> SV
+  CQ -- "otherwise" --> NS["QvacNotSupportedException<br/>with the reason"]
+  APP["connectQvacServer(url)<br/>the app's explicit choice"] --> SV
   FIT["QvacSupport.checkFit<br/>(the worker's assessModelFit)"] -. "before a registry model loads" .- OD
 ```
 
-[`connectQvac`](../packages/qvac_flutter/lib/src/on_device_io.dart) asks [`QvacSupport`](../packages/qvac/lib/src/support.dart) first and starts the worker only where QVAC is measured or documented to run ([SUPPORT.md](SUPPORT.md)); every other device, and any device whose worker fails to start, gets the QVAC server. Each controller switches on the sealed connection, so one controller serves both routes: on device it uses the worker's streaming calls, on a server the OpenAI routes (`/v1/audio/transcriptions`, `/v1/audio/speech`, `/v1/embeddings`). The controllers never close the connection; whoever made it does.
+[`connectQvac`](../packages/qvac_flutter/lib/src/on_device_io.dart) asks [`QvacSupport`](../packages/qvac/lib/src/support.dart) first and starts the worker only where QVAC is measured or documented to run ([SUPPORT.md](SUPPORT.md)); every other device gets `QvacNotSupportedException` with the reason, and a worker that fails to start throws its own error. Nothing switches to a server by itself: QVAC's promise is that no data leaves the device, so a server is only the app's explicit choice (`connectQvacServer`). Each controller switches on the sealed connection, so one controller serves both routes: on device it uses the worker's streaming calls, on a server the OpenAI routes (`/v1/audio/transcriptions`, `/v1/audio/speech`, `/v1/embeddings`). The controllers never close the connection; whoever made it does.
 
-`connectQvac` and `startOnDevice` come from a conditional import: on the web they go straight to the server, or throw `UNSUPPORTED_PLATFORM` with the reason, so a web build never pulls in `dart:io`. Stats in the UI say who measured them: the worker's own counters on device, or the app's clock over HTTP.
+`connectQvac` and `startOnDevice` come from a conditional import: on the web `connectQvac` throws `QvacNotSupportedException` (a browser has no runtime for the worker), so a web build never pulls in `dart:io`. Stats in the UI say who measured them: the worker's own counters on device, or the app's clock over HTTP.
 
 ## 6. Error model
 
+Every error's `message` is a plain sentence for people: what happened, then what to do next, with no codes in it ("On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8."). Apps branch on `code`; the raw data (the worker's own words, an HTTP status, the folders searched, an exit code) is in `details`, and `toString()` keeps code and raw words for logs. One table in [`errors.dart`](../packages/qvac/lib/src/errors.dart) words every code; `QvacSupport` words every device; the Android plugin sends the facts it read and Dart words them through `QvacSupport`, so each sentence has one source. `plainError(e)` in qvac_flutter turns anything else into a sentence too.
+
 | Where it fails | What the app gets |
 |---|---|
-| No runtime installed | `QvacWorkerException(RUNTIME_NOT_FOUND)` listing every folder searched |
+| No runtime installed | `QvacWorkerException(RUNTIME_NOT_FOUND)`; `details['searched']` lists every folder |
 | Bare cannot start, exits early, or misses the deadline | `QvacWorkerException(WORKER_SPAWN_FAILED / WORKER_EXITED / WORKER_TIMEOUT)` with the worker's last 200 output lines |
-| The worker reports an error envelope | `QvacException` with the worker's `name`, `code`, `message` and full details |
-| QVAC cannot run on this device and no server is set | `QvacException(UNSUPPORTED_PLATFORM)` whose message is `QvacSupport`'s reason |
-| A registry model does not fit (controllers) | the controller's `error` holds the worker's reason; nothing is downloaded (`MODEL_DOES_NOT_FIT`) |
+| The worker reports an error envelope | `QvacException`: `code` is the contract name for the worker's number (`MODEL_LOAD_FAILED` for 52200), `message` its plain sentence, `details` the whole envelope with the worker's own message |
+| QVAC cannot run on this device, or the Android plugin refuses it (`UNSUPPORTED_DEVICE`) | `QvacNotSupportedException` (`UNSUPPORTED_PLATFORM`) carrying `QvacSupport` and its reason; nothing switches to a server |
+| A registry model does not fit (controllers) | the controller's `error` says so in plain words, with the worker's numbers; nothing is downloaded (`MODEL_DOES_NOT_FIT`) |
 | A run is cancelled | its `result` fails with `CANCELLED`; controllers do not show it as an error |
-| The connection drops mid-call | `RpcException(CHANNEL_CLOSED / WORKER_CRASHED)`; every pending call fails at once |
+| The connection drops mid-call | `RpcException(CHANNEL_CLOSED / WORKER_CRASHED)`, `message` plain and `detail` technical; every pending call fails at once |
+| A QVAC server answers with an error, or cannot be reached | `QvacException` worded by HTTP status (401: the API key; 429: busy; 5xx: the server failed), or `SERVER_UNREACHABLE`; the server's own words in `details` |
 | A garbage or oversized frame | the session fails closed (`INVALID_MESSAGE`, `FRAME_TOO_LARGE`) |

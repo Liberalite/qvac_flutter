@@ -106,7 +106,11 @@ void main() {
       await expectLater(run.toList(), throwsA(isA<QvacException>().having((e) => e.code, 'code', 'COMPLETION_FAILED')));
       await expectLater(
         run.result,
-        throwsA(isA<QvacException>().having((e) => e.message, 'message', contains('overflow'))),
+        throwsA(
+          isA<QvacException>()
+              .having((e) => e.message, 'message', 'The model could not finish its answer. Try again.')
+              .having((e) => '${e.details['reason']}', 'reason', contains('overflow')),
+        ),
       );
     });
 
@@ -178,7 +182,11 @@ void main() {
       final t = ScriptedTransport(reply: (_) => {'type': 'embed', 'success': false, 'error': 'not an embedding model'});
       await expectLater(
         QvacClient(t).embed(modelId: 'e1', text: 'x'),
-        throwsA(isA<QvacException>().having((e) => e.message, 'message', contains('not an embedding model'))),
+        throwsA(
+          isA<QvacException>()
+              .having((e) => e.code, 'code', 'EMBED_FAILED')
+              .having((e) => e.details['error'], 'worker error', 'not an embedding model'),
+        ),
       );
     });
   });

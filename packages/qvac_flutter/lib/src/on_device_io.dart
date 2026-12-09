@@ -16,74 +16,74 @@ String get onDeviceStatus => onDeviceSupport.reason;
 /// True when QVAC is measured or documented to run on this device.
 bool get onDeviceSupported => onDeviceSupport.onDevice;
 
-/// Connects to QVAC the best way this device allows.
+/// Runs QVAC on this device, and only here.
 ///
-/// When [QvacSupport] says this device runs QVAC (or it is untested and
-/// [allowUntested] is set), starts the worker here. Otherwise, or when the
-/// worker fails to start, uses the QVAC [server]. Without a [server] those
-/// cases throw a [QvacException] (`UNSUPPORTED_PLATFORM`, or the worker's
-/// own error) whose message says why.
-Future<QvacConnection> connectQvac({
-  Uri? server,
-  String? apiKey,
+/// Starts the worker when [QvacSupport] says this device runs QVAC (or it is
+/// untested and [allowUntested] is set). Anywhere else it throws
+/// [QvacNotSupportedException] with the plain reason; on Android that
+/// includes the plugin's own check (API level, 64-bit ARM, emulator). A
+/// worker that fails to start throws its [QvacWorkerException].
+///
+/// It never switches to a QVAC server: prompts would then leave the device,
+/// so that route is only ever the app's explicit choice ([connectQvacServer]).
+Future<OnDeviceConnection> connectQvac({
   bool allowUntested = false,
   void Function(String line)? onOutput,
   QvacDevice? device,
 }) async {
   final here = device ?? currentDevice;
   final support = QvacSupport.check(here);
-  if (support.allows(allowUntested: allowUntested)) {
+  if (!support.allows(allowUntested: allowUntested)) throw QvacNotSupportedException(support);
+  if (here.os == QvacOs.android) {
+    // Inside the app on Bare Kit; the worker's output goes to logcat.
+    final QvacAndroidWorker worker;
     try {
-      if (here.os == QvacOs.android) {
-        // Inside the app on Bare Kit; the worker's output goes to logcat.
-        final worker = await QvacAndroidWorker.start(appName: 'qvac_flutter');
-        return OnDeviceConnection(
-          QvacClient(worker),
-          support: support,
-          description:
-              'On this device: QVAC ${worker.runtime.sdkVersion} worker, Android ${worker.runtime.profileName} runtime',
-        );
-      }
-      final worker = await QvacWorker.start(onOutput: onOutput, appName: 'qvac_flutter');
-      final from = worker.runtime.bridgeBundle != null ? 'bundled runtime' : 'installed runtime';
-      return OnDeviceConnection(
-        QvacClient(worker),
-        support: support,
-        description: 'On this device: QVAC ${worker.runtime.sdkVersion} worker, $from',
-      );
-    } on QvacException catch (e) {
-      if (server == null) rethrow;
-      return ServerConnection(
-        QvacServerClient(server, apiKey: apiKey),
-        support: QvacSupport(
-          level: QvacSupportLevel.unsupported,
-          reason: 'The QVAC worker did not start here (${e.code}: ${e.message}), so this app uses the QVAC server.',
-          device: support.device,
-        ),
-      );
+      worker = await QvacAndroidWorker.start(appName: 'qvac_flutter');
+    } on QvacWorkerException catch (e) {
+      if (e.code != 'UNSUPPORTED_DEVICE') rethrow;
+      throw QvacNotSupportedException(_refused(e, here));
     }
+    return OnDeviceConnection(
+      QvacClient(worker),
+      support: support,
+      description:
+          'On this device: QVAC ${worker.runtime.sdkVersion} worker, Android ${worker.runtime.profileName} runtime',
+    );
   }
-  if (server == null) {
-    throw QvacException('${support.reason} No QVAC server is set.', code: 'UNSUPPORTED_PLATFORM');
-  }
-  return ServerConnection(QvacServerClient(server, apiKey: apiKey), support: support);
+  final worker = await QvacWorker.start(onOutput: onOutput, appName: 'qvac_flutter');
+  final from = worker.runtime.bridgeBundle != null ? 'bundled runtime' : 'installed runtime';
+  return OnDeviceConnection(
+    QvacClient(worker),
+    support: support,
+    description: 'On this device: QVAC ${worker.runtime.sdkVersion} worker, $from',
+  );
 }
 
-/// Starts chat the best way this device allows: the QVAC worker here when
-/// [QvacSupport] says it runs, otherwise (or if the worker fails) the
-/// [fallbackServer]. The backend owns its connection: closing it stops the
-/// worker.
-Future<QvacChatBackend> startOnDevice({
-  void Function(String line)? onOutput,
-  Uri? fallbackServer,
-  String? apiKey,
-  bool allowUntested = false,
-}) async {
-  final connection = await connectQvac(
-    server: fallbackServer,
-    apiKey: apiKey,
-    allowUntested: allowUntested,
-    onOutput: onOutput,
-  );
+/// Starts chat on this device, as [connectQvac] does: no server, ever. The
+/// backend owns its connection: closing it stops the worker.
+Future<QvacChatBackend> startOnDevice({void Function(String line)? onOutput, bool allowUntested = false}) async {
+  final connection = await connectQvac(allowUntested: allowUntested, onOutput: onOutput);
   return connection.chatBackend(ownsConnection: true);
+}
+
+/// The plugin's refusal, worded by [QvacSupport] from the facts it read on
+/// the phone (`Build`), so people see one wording; its own sentence otherwise.
+QvacSupport _refused(QvacWorkerException e, QvacDevice here) {
+  final facts = e.details['reason'];
+  if (facts is Map) {
+    final phone = QvacDevice(
+      os: QvacOs.android,
+      cpu: facts['is64Bit'] != true
+          ? QvacCpu.arm
+          : facts['arm64'] == true
+          ? QvacCpu.arm64
+          : QvacCpu.x64,
+      osVersion: '${facts['sdkInt']}',
+      ramBytes: here.ramBytes,
+      isPhysicalDevice: facts['emulator'] != true,
+    );
+    final support = QvacSupport.check(phone);
+    if (!support.onDevice) return support;
+  }
+  return QvacSupport(level: QvacSupportLevel.unsupported, reason: e.message, device: here);
 }

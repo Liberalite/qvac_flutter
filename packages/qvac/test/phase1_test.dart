@@ -313,7 +313,15 @@ void main() {
         ),
         encodeStream(1, StreamFlag.response | StreamFlag.end),
       ]);
-      await expectLater(load, throwsA(isA<QvacException>().having((e) => e.message, 'message', contains('checksum'))));
+      await expectLater(
+        load,
+        throwsA(
+          isA<QvacException>()
+              .having((e) => e.code, 'code', 'MODEL_LOAD_FAILED')
+              .having((e) => e.message, 'message', startsWith('The model could not be loaded.'))
+              .having((e) => '${e.details['error']}', 'worker error', contains('checksum')),
+        ),
+      );
     });
 
     test('assessModelFit sends whole descriptors', () async {

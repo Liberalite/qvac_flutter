@@ -73,7 +73,7 @@ class QvacClient {
         reply = frame;
       }
     }
-    if (reply == null) throw const QvacException('Model load ended without a reply', code: 'MODEL_LOAD_FAILED');
+    if (reply == null) throw QvacException.plain('MODEL_LOAD_FAILED', details: const {'reason': 'no reply'});
     return _modelIdOf(reply);
   }
 
@@ -118,11 +118,7 @@ class QvacClient {
     }
     final assetId = reply?['assetId'];
     if (reply?['success'] != true || assetId is! String) {
-      throw QvacException(
-        'Download failed: ${reply?['error'] ?? 'no reply'}',
-        code: 'DOWNLOAD_FAILED',
-        details: reply ?? const {},
-      );
+      throw QvacException.plain('DOWNLOAD_FAILED', details: reply ?? const {'reason': 'no reply'});
     }
     return assetId;
   }
@@ -133,7 +129,7 @@ class QvacClient {
     final reply = await api.getModelInfo(name: name);
     final info = reply['modelInfo'];
     if (info is! Map<String, Object?>) {
-      throw QvacException('No model info for $name', code: 'INVALID_REPLY', details: reply);
+      throw QvacException.plain('MODEL_NOT_FOUND', details: {...reply, 'name': name});
     }
     return ModelInfo(info);
   }
@@ -158,10 +154,9 @@ class QvacClient {
     final reply = await api.modelRegistryGetModel(registryPath: registryPath, registrySource: registrySource);
     final model = reply['model'];
     if (reply['success'] != true || model is! Map<String, Object?>) {
-      throw QvacException(
-        'Registry has no model at $registrySource/$registryPath: ${reply['error'] ?? ''}',
-        code: 'MODEL_NOT_FOUND',
-        details: reply,
+      throw QvacException.plain(
+        'MODEL_NOT_FOUND',
+        details: {...reply, 'registryPath': registryPath, 'registrySource': registrySource},
       );
     }
     return QvacModel.fromRegistryEntry(model);
@@ -170,11 +165,7 @@ class QvacClient {
   List<QvacModel> _registryModels(Map<String, Object?> reply) {
     final models = reply['models'];
     if (reply['success'] != true || models is! List) {
-      throw QvacException(
-        'Registry query failed: ${reply['error'] ?? 'no models'}',
-        code: 'REGISTRY_QUERY_FAILED',
-        details: reply,
-      );
+      throw QvacException.plain('REGISTRY_QUERY_FAILED', details: reply);
     }
     return [for (final m in models) QvacModel.fromRegistryEntry(m as Map<String, Object?>)];
   }
@@ -182,11 +173,7 @@ class QvacClient {
   String _modelIdOf(Map<String, Object?> reply) {
     final modelId = reply['modelId'];
     if (reply['success'] != true || modelId is! String) {
-      throw QvacException(
-        'Model failed to load: ${reply['error'] ?? 'no reason given'}',
-        code: 'MODEL_LOAD_FAILED',
-        details: reply,
-      );
+      throw QvacException.plain('MODEL_LOAD_FAILED', details: reply);
     }
     return modelId;
   }
@@ -204,11 +191,7 @@ class QvacClient {
       if (modelId != null) ...{'operation': 'broad', 'modelId': modelId, 'kind': ?kind},
     });
     if (reply['success'] != true) {
-      throw QvacException(
-        'Cancel failed: ${reply['error'] ?? 'no reason given'}',
-        code: 'CANCEL_FAILED',
-        details: reply,
-      );
+      throw QvacException.plain('CANCEL_FAILED', details: reply);
     }
   }
 
@@ -625,7 +608,7 @@ class QvacClient {
             last = _finetuneResultOf(frame);
             return true;
           default:
-            throw QvacException('Unexpected finetune frame: ${frame['type']}', code: 'INVALID_REPLY', details: frame);
+            throw QvacException.plain('INVALID_REPLY', details: frame);
         }
       },
       finish: () => last!,
@@ -634,7 +617,7 @@ class QvacClient {
 
   static FinetuneResult _finetuneResultOf(Map<String, Object?> reply) {
     if (reply['type'] != 'finetune') {
-      throw QvacException('Unexpected finetune reply', code: 'INVALID_REPLY', details: reply);
+      throw QvacException.plain('INVALID_REPLY', details: reply);
     }
     return FinetuneResult(reply);
   }
@@ -660,10 +643,10 @@ class QvacClient {
   Future<void> close() => transport.close();
 }
 
-/// Fails a run on a frame that reports an error in-band (`{"error": ...}`).
+/// Fails a run on a frame that reports an error in-band (`{"error": ...}`),
+/// in plain words; the worker's own error stays in `details`.
 void _throwIfError(Map<String, Object?> frame, String what, String code) {
-  final error = frame['error'];
-  if (error != null) throw QvacException('$what failed: $error', code: code, details: frame);
+  if (frame['error'] != null) throw QvacException.plain(code, details: {...frame, 'operation': what});
 }
 
 /// The samples of a TTS frame: base64 little-endian int16 in `pcm`, or a
@@ -675,10 +658,13 @@ Int16List _speechSamples(Map<String, Object?> frame) {
     try {
       bytes = base64Decode(pcm);
     } on FormatException catch (e) {
-      throw QvacException('Speech frame has invalid PCM: ${e.message}', code: 'INVALID_REPLY');
+      throw QvacException.plain('INVALID_REPLY', details: {'reason': 'speech frame has invalid PCM: ${e.message}'});
     }
     if (bytes.length.isOdd) {
-      throw QvacException('Speech frame has ${bytes.length} PCM bytes, not whole samples', code: 'INVALID_REPLY');
+      throw QvacException.plain(
+        'INVALID_REPLY',
+        details: {'reason': 'speech frame has ${bytes.length} PCM bytes, not whole samples'},
+      );
     }
     final data = ByteData.sublistView(bytes);
     final samples = Int16List(bytes.length ~/ 2);

@@ -48,7 +48,8 @@ void main() {
       throwsA(
         isA<QvacException>()
             .having((e) => e.code, 'code', 'model_not_loaded')
-            .having((e) => e.message, 'message', 'Model not loaded'),
+            .having((e) => e.message, 'message', startsWith('The QVAC server failed while answering.'))
+            .having((e) => e.details['serverMessage'], 'server message', 'Model not loaded'),
       ),
     );
   });

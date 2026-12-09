@@ -10,7 +10,7 @@ Future<void> main(List<String> args) async {
   final support = QvacSupport.check(device);
   stdout
     ..writeln('device:  $device')
-    ..writeln('verdict: ${support.level.name}${support.onDevice ? ' (on device)' : ' (use a QVAC server)'}')
+    ..writeln('verdict: ${support.level.name}${support.onDevice ? ' (on device)' : ' (not supported here)'}')
     ..writeln('why:     ${support.reason}');
   if (!support.allows() || args.isEmpty) return;
 

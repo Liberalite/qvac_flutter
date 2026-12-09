@@ -1,6 +1,6 @@
 # Device support
 
-Where QVAC runs on the device, where an app must use a QVAC server, and how sure each answer is. `QvacSupport.check` encodes this table (`packages/qvac/lib/src/support.dart`); `connectQvac` and `startOnDevice` follow it, so a device that cannot run QVAC goes to the server instead of failing.
+Where QVAC runs on the device, where it cannot, and how sure each answer is. `QvacSupport.check` encodes this table (`packages/qvac/lib/src/support.dart`); `connectQvac` and `startOnDevice` follow it: they start the worker only where it says on device, and everywhere else throw `QvacNotSupportedException` with the plain reason. Nothing switches to a QVAC server by itself (owner decision, 2026-12-09: QVAC's promise is that no data leaves the device). A server is a separate route an app opts into with `connectQvacServer`; prompts then leave the device. It is the web's only route.
 
 Checked 2026-12-09 with QVAC SDK 0.26.0 (`@qvac/fabric` 0.36.1) and Bare 1.40.0, on an Apple M5 Max with macOS 26.7.3.
 
@@ -10,10 +10,10 @@ Checked 2026-12-09 with QVAC SDK 0.26.0 (`@qvac/fabric` 0.36.1) and Bare 1.40.0,
 |---|---|---|
 | **measured** | qvac_flutter ran QVAC there and measured it | starts the worker on the device |
 | **QVAC docs** | QVAC's own docs list it; qvac_flutter has not run there | starts the worker on the device |
-| **untested** | neither: it may work | uses the server, unless the app passes `allowUntested: true` |
-| **server only** | below QVAC's minimum, no engine build exists, or qvac_flutter cannot start the worker there yet | uses the server |
+| **untested** | neither: it may work | throws `QvacNotSupportedException`, unless the app passes `allowUntested: true` |
+| **not supported** | below QVAC's minimum, no engine build exists, or qvac_flutter cannot start the worker there yet | throws `QvacNotSupportedException` with the reason |
 
-The app itself keeps Flutter's minimums: Android 7 (API 24), iOS 15, macOS 12. Every device Flutter runs on can use the server route.
+The app itself keeps Flutter's minimums: Android 7 (API 24), iOS 15, macOS 12. Every device Flutter runs on installs the app; where QVAC cannot run, the app shows the reason and keeps working for everything else.
 
 ## The matrix
 
@@ -22,25 +22,25 @@ The app itself keeps Flutter's minimums: Android 7 (API 24), iOS 15, macOS 12. E
 | macOS | 26 | Apple silicon (arm64) | **on device** | measured: 140 to 147 tok/s with Qwen3 4B ([BENCHMARKS](BENCHMARKS.md)) |
 | macOS | 14 to 25 | Apple silicon | **on device** | QVAC docs (macOS 14+, Apple silicon) |
 | macOS | 13 | Apple silicon | untested | measured: every QVAC binary is linked for macOS 13.0; QVAC docs say 14 |
-| macOS | 12 | any | server only | measured: the binaries need macOS 13.0 (`vtool -show-build`: `minos 13.0`) |
+| macOS | 12 | any | not supported | measured: the binaries need macOS 13.0 (`vtool -show-build`: `minos 13.0`) |
 | macOS | 26 | x64 app under Rosetta 2 on Apple silicon | **on device** | measured: see [Intel Macs](#intel-macs) |
 | macOS | 13 to 25 | x64 app under Rosetta 2 | untested | the Rosetta run was on macOS 26 only |
 | macOS | 13+ | Intel Mac (x64) | untested | QVAC docs list Apple silicon only; the Intel build was never run on Intel hardware |
 | Windows | 10, 11 | x64 | **on device** | QVAC docs (Windows 10+, x64; Vulkan, CUDA); not run by qvac_flutter |
 | Windows | 11 | ARM (x64 app under emulation) | untested | no ARM build; only the x64 build under Windows' x64 emulation, never run |
-| Windows | 11 | ARM (arm64 app) | server only | measured: npm has no `@qvac/fabric-win32-arm64` (404) |
+| Windows | 11 | ARM (arm64 app) | not supported | measured: npm has no `@qvac/fabric-win32-arm64` (404) |
 | Linux | Ubuntu 22.04+ | x64, arm64 | **on device** | QVAC docs (Ubuntu 22+; Vulkan, CUDA, ROCm); not run by qvac_flutter |
-| Linux | Ubuntu 20.04 | x64, arm64 | server only | QVAC docs minimum is Ubuntu 22 |
+| Linux | Ubuntu 20.04 | x64, arm64 | not supported | QVAC docs minimum is Ubuntu 22 |
 | Linux | other distributions | x64, arm64 | untested | QVAC documents Ubuntu only |
-| Linux | any | 32-bit ARM, others | server only | measured: `@qvac/fabric` 0.36.1 ships linux-x64 and linux-arm64 only |
+| Linux | any | 32-bit ARM, others | not supported | measured: `@qvac/fabric` 0.36.1 ships linux-x64 and linux-arm64 only |
 | Android | 10+ (API 29+) | arm64, real phone, 4 GB or more | **on device** | QVAC docs (Android 10+, arm64, physical devices); the worker runs in the app on Bare Kit ([Android](#android)); not yet run on a phone |
-| Android | 7 to 9 (API 24 to 28) | any | server only | QVAC docs: Android 10+; the app installs and runs, the plugin refuses the worker |
-| Android | any | 32-bit ARM, or x86_64 | server only | QVAC's add-ons are arm64-v8a only (read from the archive) |
-| Android | any | an emulator | server only | QVAC docs: physical devices only |
+| Android | 7 to 9 (API 24 to 28) | any | not supported | QVAC docs: Android 10+; the app installs and runs, the plugin refuses the worker |
+| Android | any | 32-bit ARM, or x86_64 | not supported | QVAC's add-ons are arm64-v8a only (read from the archive) |
+| Android | any | an emulator | not supported | QVAC docs: physical devices only |
 | Android | 10+, arm64, under 4 GB | real phone | untested | QVAC recommends 4 GB |
-| iOS | 17+ | arm64 | server only, for now | QVAC docs support it; qvac_flutter's on-device route is [roadmap phase 3](ROADMAP.md#phase-3-ios) |
-| iOS | 15, 16 | arm64 | server only | QVAC docs: iOS 17+ |
-| Web | any browser | any | server only | a browser has no Bare runtime |
+| iOS | 17+ | arm64 | not supported yet | QVAC docs support it; qvac_flutter's on-device route is [roadmap phase 3](ROADMAP.md#phase-3-ios) |
+| iOS | 15, 16 | arm64 | not supported | QVAC docs: iOS 17+ |
+| Web | any browser | any | not supported | a browser has no Bare runtime |
 
 Memory: QVAC recommends 4 GB. Below 4 GB a device the table calls on-device becomes untested. Before a registry model loads, `QvacSupport.checkFit` asks the worker whether it fits; the controllers refuse a model that does not, with the worker's reason, before downloading anything.
 
@@ -76,12 +76,12 @@ cd packages/qvac && QVAC_SDK_DIR=~/.qvac_flutter/runtime-darwin-x64/node_modules
 
 The app keeps Flutter's minimum, Android 7 (API 24), so every phone installs it. The QVAC worker starts only where all of these hold, checked twice: by `QvacSupport` in Dart, then by the plugin in Kotlin from `Build` before any QVAC or Bare Kit class loads:
 
-| Check | Fails on | What the app does |
+| Check | Fails on | What `connectQvac` does |
 |---|---|---|
-| API 29 (Android 10) or later | Android 7 to 9 | QVAC server |
-| a 64-bit ARM process (`Process.is64Bit()`, `arm64-v8a` in `SUPPORTED_64_BIT_ABIS`) | 32-bit phones, x86_64 | QVAC server |
-| a physical phone (`Build.HARDWARE` not goldfish, ranchu or vbox86; fingerprint not `generic`) | emulators | QVAC server |
-| no earlier worker in this process died before its cleanup | a crash in the same app session | QVAC server until the app restarts |
+| API 29 (Android 10) or later | Android 7 to 9 | not supported (the reason) |
+| a 64-bit ARM process (`Process.is64Bit()`, `arm64-v8a` in `SUPPORTED_64_BIT_ABIS`) | 32-bit phones, x86_64 | not supported (the reason) |
+| a physical phone (`Build.HARDWARE` not goldfish, ranchu or vbox86; fingerprint not `generic`) | emulators | not supported (the reason) |
+| no earlier worker in this process died before its cleanup | a crash in the same app session | the worker's error (`WORKER_UNCLEAN`) until the app restarts |
 
 What an app carries (measured 2026-12-09 from `flutter build apk --release --target-platform android-arm64` of the example):
 
@@ -90,7 +90,7 @@ What an app carries (measured 2026-12-09 from `flutter build apk --release --tar
 | `llm` (the default) | chat, embeddings | 190.6 MB, 45 libraries |
 | `aio` (the example) | all 17 | 334.6 MB, 57 libraries |
 
-A multi-ABI build (`flutter build apk --release`) of the `aio` example is 368.2 MB: `arm64-v8a` with QVAC, and `armeabi-v7a` and `x86_64` with only Flutter's own two libraries, so those phones install the app and use the server.
+A multi-ABI build (`flutter build apk --release`) of the `aio` example is 368.2 MB: `arm64-v8a` with QVAC, and `armeabi-v7a` and `x86_64` with only Flutter's own two libraries, so those phones install the app, and `connectQvac` says QVAC cannot run there.
 
 Set up an app once:
 

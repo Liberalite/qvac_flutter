@@ -139,8 +139,14 @@ void main() {
     );
 
     test('translate with an NMT model (BERGAMOT_EN_ES)', () async {
-      final t = await client.loadRegistryModel(QvacModels.BERGAMOT_EN_ES, onProgress: (_) {});
-      final run = client.translate(modelId: t, modelType: 'nmt', texts: ['Good morning.', 'Thank you.'], to: 'es');
+      // An NMT model loads with its engine and language pair, as in @qvac/sdk's Bergamot examples.
+      final t = await client.loadRegistryModel(
+        QvacModels.BERGAMOT_EN_ES,
+        modelConfig: {'engine': 'Bergamot', 'from': 'en', 'to': 'es'},
+        onProgress: (_) {},
+      );
+      // An NMT model is one fixed pair (English to Spanish here): no from or to.
+      final run = client.translate(modelId: t, modelType: 'nmt', texts: ['Good morning.', 'Thank you.']);
       final out = await run.translations;
       print('nmt: $out');
       expect(out, hasLength(2));

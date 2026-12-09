@@ -18,8 +18,8 @@ environment:
 resolution: workspace
 
 dependencies:
-  dartantic_interface: 4.0.1
-  qvac: 0.1.0
+  dartantic_interface: ^4.0.1
+  qvac: ^0.1.0
 
 dev_dependencies:
   dartantic_ai: 3.4.2

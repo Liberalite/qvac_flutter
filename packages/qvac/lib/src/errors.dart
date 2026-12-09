@@ -153,6 +153,36 @@ const _plain = <String, String>{
   'CANCEL_FAILED': 'QVAC could not stop that request. It may have finished already.',
   'STREAM_ENDED': 'QVAC stopped answering before it finished. Try again.',
   'INVALID_REPLY': _unreadable,
+  'BATCH_PROMPT_NOT_FOUND': 'No prompt in this batch has that id. Use one of the ids the batch reported.',
+  'AUDIO_ENCODE_FAILED':
+      'The audio was made but could not be saved in that file format. Choose wav, or a format this device supports.',
+  'REQUEST_REJECTED_BY_POLICY': 'This model is busy with other requests. Wait for them to finish, then try again.',
+  'DEADLINE_EXCEEDED': 'This took longer than allowed, so QVAC stopped it. Try a smaller request or allow more time.',
+  // Sessions, the pause cycle and storage.
+  'OWNER_ONLY': 'Only the app that started on-device AI can do this, not a session. Call it on the main connection.',
+  'SESSION_NOT_OPEN': 'This session is not open. Open a new session and try again.',
+  'SESSION_INVALIDATED': 'This session is closed. Open a new session and try again.',
+  'SESSION_ID_CONFLICT': 'A session with this id is already open. Open a new session.',
+  'SESSION_GRANT_INVALID': 'This session asked for a permission that does not exist. Check the permission names.',
+  'CAPABILITY_NOT_GRANTED': 'This session is not allowed to do that. Open a session with that permission.',
+  'MODEL_LEASED': 'Another session is still using this model. Wait until it is done, then try again.',
+  'LIFECYCLE_OPERATION_BLOCKED': 'On-device AI is paused. Resume it, then try again.',
+  'LIFECYCLE_SUSPEND_FAILED': 'On-device AI could not pause everything. Resume it, then try again.',
+  'LIFECYCLE_RESUME_FAILED': 'On-device AI could not resume. Try resuming again.',
+  'CLEANUP_STORAGE_FAILED':
+      'The model storage could not be cleaned up. Close other apps that use on-device AI, then try again.',
+  'DELETE_CACHE_FAILED': 'The saved cache could not be deleted. Wait until nothing is using it, then try again.',
+  'INVALID_DELETE_CACHE_PARAMS': 'Say which cache to delete: all, the automatic ones, one by its key, or one model.',
+  'RPC_SERVER_OPERATION_FAILED':
+      'The compute-sharing server could not start or stop. Check the address and port, and that this QVAC runtime '
+      'was built with compute sharing.',
+  // Plugins.
+  'PLUGIN_NOT_FOUND':
+      'This kind of model is not available in this QVAC runtime. Update the runtime or use another model.',
+  'PLUGIN_HANDLER_NOT_FOUND': 'This model has no action by that name. Check the action name.',
+  'PLUGIN_HANDLER_TYPE_MISMATCH': 'This action answers in a different way. Call it as a stream, or as a single reply.',
+  'PLUGIN_REQUEST_VALIDATION_FAILED': 'QVAC could not accept these settings. Check the values sent, then try again.',
+  'REQUEST_VALIDATION_FAILED': 'QVAC could not accept these settings. Check the values sent, then try again.',
   // Starting the on-device worker.
   'RUNTIME_NOT_FOUND':
       'On-device AI is not installed in this app. Developers: install the QVAC runtime, then build the app again.',

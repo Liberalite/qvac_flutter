@@ -312,11 +312,20 @@ void main() {
           {'type': 'translate', 'token': '', 'done': true},
         ],
       );
-      final run = QvacClient(t).translate(modelId: 'n1', modelType: 'nmt', texts: ['Hello', 'Goodbye'], to: 'es');
+      final run = QvacClient(t).translate(modelId: 'n1', modelType: 'nmt', texts: ['Hello', 'Goodbye']);
       expect(await run.translations, ['Hola', 'Adiós']);
       expect(await run.text, 'Hola\nAdiós');
       expect(t.sent.single['stream'], false);
       expect(t.sent.single['text'], ['Hello', 'Goodbye']);
+    });
+
+    test('an NMT model takes no languages or context', () {
+      final c = QvacClient(ScriptedTransport());
+      expect(() => c.translate(modelId: 't', modelType: 'nmt', text: 'hi', to: 'es'), throwsArgumentError);
+      expect(
+        () => c.translate(modelId: 't', modelType: 'nmtcpp-translation', texts: ['hi'], from: 'en'),
+        throwsArgumentError,
+      );
     });
 
     test('needs exactly one of text or texts', () {

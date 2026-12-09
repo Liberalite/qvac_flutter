@@ -21,8 +21,8 @@ executables:
   qvac_cli: qvac_cli
 
 dependencies:
-  args: 2.7.0
-  qvac: 0.1.0
+  args: ^2.7.0
+  qvac: ^0.1.0
 
 dev_dependencies:
   lints: 6.1.0

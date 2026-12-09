@@ -63,7 +63,7 @@ if (file != null) {
 final again = await QvacFilePicker.reopen(savedBookmark);
 ```
 
-A sandboxed macOS app needs `com.apple.security.files.user-selected.read-only` and `com.apple.security.files.bookmarks.app-scope`. On Android, Windows and Linux `QvacFilePicker.isSupported` is false: take a path there.
+`file.path` is a link to the picked file in a folder of the app's own, since QVAC checks a model by listing its folder and the sandbox grants the file alone; `file.originalPath` is where it really is. A sandboxed macOS app needs `com.apple.security.files.user-selected.read-only` and `com.apple.security.files.bookmarks.app-scope`. On Android, Windows and Linux `QvacFilePicker.isSupported` is false: take a path there.
 
 ## Set up
 

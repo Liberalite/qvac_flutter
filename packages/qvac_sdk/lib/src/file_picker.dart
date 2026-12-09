@@ -8,17 +8,25 @@ import 'file_read_stub.dart' if (dart.library.io) 'file_read_io.dart';
 /// A file the user chose with [QvacFilePicker], open for reading by this
 /// app and by the QVAC worker until it is released or the app quits.
 class QvacPickedFile {
-  const QvacPickedFile({required this.path, required this.name, this.size, this.bookmark});
+  const QvacPickedFile({required this.path, required this.name, this.size, this.bookmark, String? originalPath})
+    : originalPath = originalPath ?? path;
 
   factory QvacPickedFile.fromMap(Map<Object?, Object?> m) => QvacPickedFile(
     path: m['path'] as String? ?? '',
+    originalPath: m['originalPath'] as String?,
     name: m['name'] as String? ?? '',
     size: (m['size'] as num?)?.toInt(),
     bookmark: m['bookmark'] as String?,
   );
 
-  /// Where the file is: what `loadModel(modelSrc: ...)` takes.
+  /// The path to read the file by and what `loadModel(modelSrc: ...)`
+  /// takes. On macOS and iOS it is a link to the picked file in a folder of
+  /// the app's own: QVAC checks a model by listing its folder, and the
+  /// sandbox grants the picked file, not the folder it is in.
   final String path;
+
+  /// Where the file the user picked really is, to show them.
+  final String originalPath;
 
   /// Its name, such as `qwen3-4b-instruct-2507-q4_k_m.gguf`.
   final String name;

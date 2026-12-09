@@ -37,21 +37,35 @@ void main() {
     messenger.setMockMethodCallHandler(_files, (call) async {
       calls.add(call);
       return switch (call.method) {
-        'pick' => {'path': '/Users/me/models/q.gguf', 'name': 'q.gguf', 'size': 2497280480, 'bookmark': 'b1'},
+        'pick' => {
+          'path': '/Users/me/Library/Application Support/app/qvac_sdk/picked/ab/q.gguf',
+          'originalPath': '/Volumes/Models/q.gguf',
+          'name': 'q.gguf',
+          'size': 2497280480,
+          'bookmark': 'b1',
+        },
         'reopen' => {'path': '/Users/me/models/q.gguf', 'name': 'q.gguf', 'size': 2497280480, 'bookmark': 'b2'},
         _ => null,
       };
     });
     final file = await QvacFilePicker.pick(extensions: QvacFilePicker.modelExtensions, title: 'Choose a model');
     expect(
-      [file?.path, file?.name, file?.size, file?.bookmark],
-      ['/Users/me/models/q.gguf', 'q.gguf', 2497280480, 'b1'],
+      [file?.path, file?.originalPath, file?.name, file?.size, file?.bookmark],
+      [
+        '/Users/me/Library/Application Support/app/qvac_sdk/picked/ab/q.gguf',
+        '/Volumes/Models/q.gguf',
+        'q.gguf',
+        2497280480,
+        'b1',
+      ],
+      reason: 'the path QVAC loads is a link in the app\'s own folder; the original is for people',
     );
     expect(calls.single.arguments, {
       'extensions': ['gguf', 'bin'],
       'title': 'Choose a model',
     });
     final again = await QvacFilePicker.reopen('b1');
+    expect(again.originalPath, again.path, reason: 'no link reported: the path is the file itself');
     expect(again.bookmark, 'b2', reason: 'a stale bookmark comes back renewed: keep the new one');
     await QvacFilePicker.release(again);
     expect(calls.last.arguments, {'path': '/Users/me/models/q.gguf'});

@@ -19,8 +19,11 @@ absolute best of the best utilities for QVAC in Flutter").
   unloads its model when disposed.
 - `QvacFilePicker`: the Open panel with security-scoped bookmarks on macOS
   and the Files picker on iOS, so a sandboxed app opens a model from
-  anywhere the user picks and reopens it on the next launch. Built and
-  unit-tested; its run by hand in the sandboxed macOS app is still to do.
+  anywhere the user picks and reopens it on the next launch. QVAC checks a
+  local model by listing its folder, which the sandbox does not grant, so the
+  picker hands out a link to the file in the app's own folder. Measured in
+  the sandboxed macOS example: a Qwen3 4B GGUF from another app's container,
+  picked, then reopened from its bookmark after a relaunch, loaded.
 - The example app has a screen per feature in a side menu (a drawer on
   narrow screens), keeps screens alive so a loaded model stays loaded, and
   remembers the picked model across launches.

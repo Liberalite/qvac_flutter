@@ -1,4 +1,5 @@
 import Cocoa
+import CryptoKit
 import FlutterMacOS
 import UniformTypeIdentifiers
 
@@ -29,6 +30,7 @@ public final class QvacSdkPlugin: NSObject, FlutterPlugin {
     case "release":
       if let path = args["path"] as? String, let url = accessing.removeValue(forKey: path) {
         url.stopAccessingSecurityScopedResource()
+        if path != url.path { try? FileManager.default.removeItem(atPath: path) }
       }
       result(nil)
     default: result(FlutterMethodNotImplemented)
@@ -77,15 +79,40 @@ public final class QvacSdkPlugin: NSObject, FlutterPlugin {
   /// Starts access to [url] and describes it; makes a bookmark when [bookmark]
   /// is nil. Without the bookmarks entitlement the bookmark is nil.
   private func open(_ url: URL, bookmark: String?) -> [String: Any?] {
-    if accessing[url.path] == nil, url.startAccessingSecurityScopedResource() {
-      accessing[url.path] = url
-    }
+    let path = link(to: url)?.path ?? url.path
+    if accessing[path] == nil, url.startAccessingSecurityScopedResource() { accessing[path] = url }
     let mark =
       bookmark
       ?? (try? url.bookmarkData(
         options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess], includingResourceValuesForKeys: nil,
         relativeTo: nil))?.base64EncodedString()
     let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
-    return ["path": url.path, "name": url.lastPathComponent, "size": size, "bookmark": mark]
+    return ["path": path, "originalPath": url.path, "name": url.lastPathComponent, "size": size, "bookmark": mark]
+  }
+
+  /// QVAC checks a local model by listing its folder, and the sandbox grants
+  /// the picked file, not its folder. So the worker gets a link to the file
+  /// in a folder of the app's own (Application Support), which it may list;
+  /// opening the link opens the picked file, which the app's access covers.
+  /// Measured 2026-12-09 in the sandboxed macOS example: without the link
+  /// QVAC 0.26.0 failed with MODEL_FILE_LOCATE_FAILED.
+  private func link(to url: URL) -> URL? {
+    let fm = FileManager.default
+    guard
+      let support = try? fm.url(
+        for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true)
+    else { return nil }
+    let key = SHA256.hash(data: Data(url.path.utf8)).prefix(8).map { String(format: "%02x", $0) }.joined()
+    let dir = support.appendingPathComponent(Bundle.main.bundleIdentifier ?? "qvac_sdk", isDirectory: true)
+      .appendingPathComponent("qvac_sdk/picked/\(key)", isDirectory: true)
+    let link = dir.appendingPathComponent(url.lastPathComponent)
+    do {
+      try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+      if (try? fm.destinationOfSymbolicLink(atPath: link.path)) != nil { try fm.removeItem(at: link) }
+      try fm.createSymbolicLink(at: link, withDestinationURL: url)
+      return link
+    } catch {
+      return nil
+    }
   }
 }

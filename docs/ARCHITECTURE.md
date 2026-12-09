@@ -121,7 +121,7 @@ worker/package.json           the SDK version it was built from
 
 The bridge's add-ons (bare-tcp, bare-dns, bare-os) resolve to the worker's own copies, which the tool checks are byte-identical, so each library ships and loads once. `QvacRuntime.bundled(dir)` starts it as `bare bridge.bundle <port> <worker bundle URL>`, with nothing written to disk.
 
-On macOS the example's build phase copies the folder into `Contents/Resources/qvac`, where `QvacRuntime.locate()` looks first, and signs every add-on with the app's identity. The app runs in the App Sandbox; `bare` is signed with exactly `app-sandbox` and `inherit`, so it runs inside the app's sandbox: loopback networking, the app's container as home, and no files outside it.
+The tool builds for the computer it runs on (darwin-arm64, darwin-x64, win32-x64, linux-x64, linux-arm64), since Flutter builds desktop apps only there too. On Windows and Linux the example's CMake copies the folder to `data/qvac` beside the app's executable, where `QvacRuntime.locate()` finds it (next to `data/flutter_assets`). On macOS the example's build phase copies the folder into `Contents/Resources/qvac`, where `QvacRuntime.locate()` looks first, and signs every add-on with the app's identity. The app runs in the App Sandbox; `bare` is signed with exactly `app-sandbox` and `inherit`, so it runs inside the app's sandbox: loopback networking, the app's container as home, and no files outside it.
 
 ## 3d. The phones: Bare Kit behind a byte pipe
 

@@ -16,7 +16,7 @@ On the device (desktop, and Android 10+ phones) the app talks to the QVAC worker
 | macOS (Apple silicon) | **Works.** Tested here, including the Flutter app. | **Works.** Tested here. |
 | macOS, x64 app under Rosetta 2 | **Works**, on the GPU: 125 tok/s, measured here | Works |
 | Intel Mac | Untested: QVAC documents Apple silicon only ([SUPPORT.md](docs/SUPPORT.md#intel-macs)) | Works |
-| Linux, Windows | Same code path as macOS. Not yet run on those systems. | Same code as macOS. |
+| Linux, Windows | **The worker starts and answers** on Ubuntu (x64, arm64) and Windows x64, also inside the example app, in CI on every pull request ([SUPPORT.md](docs/SUPPORT.md#ci)). No model run there yet. | Same code as macOS. |
 | Android 10+, arm64 phone | **Built, not yet run on a phone:** the worker runs in the app on Bare Kit behind a byte pipe; the arm64 APK builds and carries it ([SUPPORT.md](docs/SUPPORT.md#android)). Older and 32-bit phones and emulators: not supported, with the reason. | Works (HTTP) |
 | iOS 17+, iPhone and iPad | **Built, run on the simulator, not yet on an iPhone:** the worker runs in the app on Bare Kit (JavaScriptCore, so a free Apple account can sign) behind the same byte pipe; the signed device build carries it ([SUPPORT.md](docs/SUPPORT.md#ios)). iOS 15 and 16: not supported, with the reason. | Works (HTTP) |
 | Web | Not possible: a browser has no Bare runtime | Works (HTTP); the example builds for web |
@@ -34,7 +34,7 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
 | Self-contained runtime folder (Bare, bridge, worker, 37 add-ons, no JavaScript files) | 211.9 MB, built in 2.0 s; warm start 260 ms |
 | macOS example with that folder inside the `.app`, signed | chats: 143 tok/s without the App Sandbox, 130 tok/s with it (one run each); its Bare runs in the app's sandbox |
-| Unit tests (2026-12-09) | 115 (`packages/qvac`) + 17 (`qvac_flutter`) + 4 (example) pass |
+| Unit tests (2026-12-09) | 148 (`packages/qvac`) + 37 (`qvac_flutter`) + 4 (example) pass |
 | Live tests against the real worker (2026-12-09) | 11 pass; 6 more download registry models and are skipped without `QVAC_LIVE_DOWNLOAD=1` (of those, only live transcription has ever run, on 2026-12-08) |
 
 ## How it works
@@ -150,6 +150,8 @@ flutter run -d macos   # or windows, linux, chrome, an Android or iOS device
 ```
 
 Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. The other tabs run voice in, voice out and search on one connection: **Run on this device** (`connectQvac`), or **Use this server** when the user picks one (`connectQvacServer`), and **Device** shows what `QvacSupport` says about this machine. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
+
+On Windows and Linux the example carries its own runtime too: run `dart run qvac:bundle_runtime` once before building, and its CMake ([Windows](packages/qvac_flutter/example/windows/CMakeLists.txt), [Linux](packages/qvac_flutter/example/linux/CMakeLists.txt)) copies that folder to `data/qvac` beside the executable.
 
 On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_flutter/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model file must sit inside the app's container, `~/Library/Containers/io.github.liberalite.qvacFlutterExample/Data/`, or come from the QVAC registry.
 

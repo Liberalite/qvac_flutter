@@ -6,7 +6,7 @@ Sizes are rough estimates for one engineer, not measurements. Each phase ends wi
 
 ```mermaid
 flowchart LR
-  P0["Phase 0<br/>Dart wire client<br/>desktop worker host<br/>server client<br/>Flutter example<br/><b>done</b>"] --> P1["Phase 1<br/>Desktop production<br/>2 to 3 weeks"]
+  P0["Phase 0<br/>Dart wire client<br/>desktop worker host<br/>server client<br/>Flutter example<br/><b>done</b>"] --> P1["Phase 1<br/>Desktop production<br/><b>runs</b> on every desktop;<br/>signing, model CI left"]
   P1 --> P2["Phase 2<br/>Android<br/><b>built</b>, waiting for a phone"]
   P1 --> P3["Phase 3<br/>iOS<br/><b>built</b>, waiting for the iPhone"]
   P2 --> P5["Phase 5<br/>pub.dev 1.0<br/>1 week"]
@@ -49,11 +49,11 @@ The native code stays small: start the worklet, move bytes, stop it. Types, stre
 | Generate typed Dart from `contract/<version>` | **Done.** `tool/generate.dart` writes `QvacApi` (54 methods + 3 progress variants), `QvacMethod`, 26 vocabularies, error codes and 531 `QvacModels`; a test fails on drift. Typed *response* classes are still maps. |
 | `loadModel` with progress, registry downloads, `assessModelFit` | **Done.** Fit check verified live; the progress callback verified against a local load and in unit tests; a registry download ran once (Whisper Tiny). |
 | Duplex streams (`transcribeStream`, `textToSpeechStream`, ...) | **Done for transcription**, verified live. **Typed `textToSpeechStream` done**, unit-tested against a scripted worker: text goes in as pieces, audio comes back as `SpeechChunk`s (16-bit mono PCM with its sample rate), and a cancel returns at once even while the worker waits for text. Its live test (Supertonic 3 Q4, 85 MB, the spoken audio heard back by Whisper) is written and skipped until that model may be downloaded. |
-| Bundle Bare, the worker and its addons inside the app | **Done on macOS.** `dart run qvac:bundle_runtime` writes a self-contained folder (Bare, a 165 KB `bridge.bundle` packed with bare-tcp and bare-env, the worker from the SDK's own bundler, 37 add-ons; 211.9 MB, no JavaScript files) offline in 2.0 s; `QvacRuntime.bundled(dir)` runs it, warm start 260 ms. The example's build phase copies it into `Contents/Resources/qvac` and signs every add-on with the app's identity; the App Sandbox is on and Bare inherits it (checked with the kernel's `sandbox_check`). The sandboxed app chatted with Qwen3 4B at 130 tok/s. Left: Windows and Linux folders, Developer ID signing with the hardened runtime and notarization, a file picker so a sandboxed app can open a model anywhere on disk. |
+| Bundle Bare, the worker and its addons inside the app | **Done on macOS, Windows and Linux.** On Windows and Linux the folder is built the same way and the example's CMake copies it to `data/qvac` beside the executable, where `QvacRuntime.locate()` finds it; in CI the example app started the worker from it on Ubuntu 26.04 (615 ms) and Windows 10.0.26100 (1300 ms) ([SUPPORT.md](SUPPORT.md#ci)). On macOS: `dart run qvac:bundle_runtime` writes a self-contained folder (Bare, a 165 KB `bridge.bundle` packed with bare-tcp and bare-env, the worker from the SDK's own bundler, 37 add-ons; 211.9 MB, no JavaScript files) offline in 2.0 s; `QvacRuntime.bundled(dir)` runs it, warm start 260 ms. The example's build phase copies it into `Contents/Resources/qvac` and signs every add-on with the app's identity; the App Sandbox is on and Bare inherits it (checked with the kernel's `sandbox_check`). The sandboxed app chatted with Qwen3 4B at 130 tok/s. Left: Developer ID signing with the hardened runtime and notarization, a file picker so a sandboxed app can open a model anywhere on disk. |
 | Typed SDK layer with the JS SDK's names | **Done.** `completion`, `embed`/`embedBatch`, `transcribe`/`transcribeStream`, `textToSpeech`/`textToSpeechStream`, `translate`, `ocr`, `diffusion`, `finetune`, `createVectorIndex`/`loadVectorIndex` (0.26.0 has no `rag` call; retrieval is embeddings plus this index), the registry and model helpers, and `cancel`, each with typed results; long calls return a run (stream plus `result`). Unit-tested against a scripted worker; completion, transcription, the vector index and the fit check also ran live. Live runs of speech, OCR, NMT translation, embeddings, diffusion and finetuning wait for model downloads. |
 | Device support check | **Done.** `QvacSupport` decides from OS, version, CPU and memory, then the worker's fit check; `connectQvac` runs on the device or throws `QvacNotSupportedException` with the reason (on device only since 2026-12-09); a server is the app's explicit choice (`connectQvacServer`). The x64 build ran under Rosetta 2 on the GPU at 125 tok/s ([SUPPORT.md](SUPPORT.md)). |
 | Flutter controllers per feature | **Done.** Chat, voice in, voice out and search, each on either route, in the example app's tabs. |
-| CI on macOS, Windows and Linux with a tiny model, cached | Not started. |
+| CI on macOS, Windows and Linux with a tiny model, cached | **Done without a model.** Every pull request installs the runtime, makes the folder and starts the worker from each on linux-x64, linux-arm64, win32-x64 and darwin-arm64 (heartbeat, system resources, capabilities, exit code 0), and runs the example app's integration test on Linux and Windows ([SUPPORT.md](SUPPORT.md#ci)). Left: a tiny cached model, once the owner OKs its download (name, source, size). |
 
 Exit test: a signed macOS app and a Windows build download a model, chat, transcribe and speak, with no runtime installed beforehand.
 
@@ -87,9 +87,48 @@ Exit test: an iPhone runs the example app on device, signed with a free Apple ac
 
 QVAC has no browser runtime today; a web app reaches QVAC only through a server it chooses itself. Running in the browser would mean a WebGPU or WebAssembly build of the engines and a worker port to Web Workers. That is a question for the QVAC team rather than for this plugin. A spike would measure one small model's speed in a WebGPU llama.cpp build against the same prompts as [BENCHMARKS.md](BENCHMARKS.md).
 
-## Phase 5: 1.0 on pub.dev
+## Phase 5: 1.0 on pub.dev (prepared 2026-12-09; publishing is the owner's call)
 
-Federated plugin layout (`qvac_flutter`, `_platform_interface`, `_android`, `_ios`, desktop), API docs, an example per capability, versioning that follows the QVAC SDK (a contract change is a minor version here), and a compatibility table per SDK release.
+### Package layout
+
+Federated, so each platform's native code ships on its own schedule (a Bare Kit update on iOS does not force an Android release), others can add a platform without forking, and pub.dev lists every platform. The split moves files only; it is the last step before 1.0, once the API stops changing.
+
+| Package | Holds | Comes from |
+|---|---|---|
+| `qvac` (pure Dart) | wire codec, `QvacClient`, the generated API, the server client, the desktop worker host, the runtime tools | unchanged |
+| `qvac_flutter` (what apps depend on) | `connectQvac`, the controllers; endorses the packages below | today's `lib/`, without the channel code |
+| `qvac_flutter_platform_interface` | the byte pipe's contract: start, stop, suspend, resume, write, exit report | the channel half of `QvacMobileWorker` |
+| `qvac_flutter_android` | the Kotlin plugin and the Gradle wiring of Tether's archive | today's `android/` |
+| `qvac_flutter_ios` | the Swift package plugin | today's `ios/` |
+| `qvac_flutter_desktop` | macOS, Windows and Linux (`dartPluginClass`): the Bare process host | today's desktop branch of `connectQvac` |
+
+Today each desktop app copies the runtime folder itself (the example: an Xcode build phase on macOS, CMake on Windows and Linux). Whether Dart's build hooks can ship that folder without those edits is open; check it during the split.
+
+### Versioning
+
+- Each release supports exactly one QVAC SDK release, named in `supportedSdkVersion` and `contract/<version>`.
+- A new QVAC contract is a minor version; a breaking change to the Dart API is a major version; fixes are patches. Until 1.0, the minor version takes the place of the major.
+- Every package in this repository releases together, with one version number.
+- README carries a compatibility table, one row per release:
+
+| qvac_flutter | QVAC SDK | Bare | `@qvac/fabric` | Bare Kit (Android) | bare-kit-swift (iOS) |
+|---|---|---|---|---|---|
+| 0.1.0-dev.2 | 0.26.0 | 1.40.0 | 0.36.1 | v0.2.10 | 2.6.0 |
+
+### 1.0 checklist
+
+| Item | State (2026-12-09) |
+|---|---|
+| Package names | **Blocks publishing.** `qvac_flutter` on pub.dev belongs to another unofficial project (github.com/SebastianKumor/qvac_flutter: 0.3.0, published 2026-11-03, with `qvac_flutter_whisper`). `qvac` is free, but it is Tether's product name, so an unofficial package under it can read as official. The names are the owner's call, before anything else here. |
+| API docs | **Done.** `dart doc --dry-run`: 0 warnings in both packages. The 5 in `qvac` came from contract text such as `[0, 1]` read as links; the generator now escapes it. |
+| An example per capability | **Done.** `packages/qvac/example`: chat, transcription, speech, translation, OCR, diffusion, fine-tuning, search, registry, device check, server chat; the Flutter example app: chat, voice in, voice out, search. |
+| CI | **Done.** Analyze, unit tests, the web build, contract checksums, the worker started on four desktop hosts, the example app on Linux and Windows. No model runs in CI yet: that waits for the owner's OK to download one (name, source, size). |
+| `publish_to: none`, path dependency, version | Both pubspecs say `publish_to: none`; `qvac_flutter` depends on `qvac` by path; the version is `0.1.0-dev.2`. All three change at release. |
+| Platforms on pub.dev | Unmeasured: the plugin declares Android and iOS only, so pub.dev may list only those. `qvac_flutter_desktop` declares the other three. |
+| Pub points (pana), `dart pub publish --dry-run` | Not run: they need the final names. The local guard counts a dry run as a release, so the owner runs it. |
+| LICENSE, NOTICE | Apache-2.0, present. |
+| CHANGELOG | One Unreleased section; split per version at release. |
+| Open before 1.0 | Android never run on a phone; iOS not yet run on an iPhone; Developer ID signing and notarization on macOS; a model file picker for sandboxed apps. |
 
 ## Later
 

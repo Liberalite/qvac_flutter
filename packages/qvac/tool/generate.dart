@@ -2,9 +2,10 @@
 // and Kotlin clients are generated:
 //
 //   dart run tool/generate.dart [contract-dir]      (default ../../contract/0.26.0)
+//   dart format lib/src/generated
 //
-// Writes lib/src/generated/{contract,models,api}.g.dart. Deterministic: the
-// test `generated_test.dart` regenerates in memory and fails on any drift.
+// Writes lib/src/generated/{contract,models,api}.g.dart. Deterministic: a test
+// in `phase1_test.dart` regenerates in memory and fails on any drift.
 import 'dart:convert';
 import 'dart:io';
 
@@ -330,4 +331,7 @@ List<Map<Object?, Object?>> _flatten(List<Map<Object?, Object?>> arms) => [
       a,
 ];
 
-String _escapeDoc(String text) => text.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+/// Contract text as plain doc text: `<tags>` and `[ranges]` such as `[0, 1]`
+/// stay text instead of becoming HTML or dartdoc links.
+String _escapeDoc(String text) =>
+    text.replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('[', r'\[').replaceAll(']', r'\]');

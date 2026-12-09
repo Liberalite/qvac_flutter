@@ -300,7 +300,7 @@ class QvacSupport {
         return say(
           QvacSupportLevel.documented,
           'On-device AI can run on this PC: QVAC supports Windows 10 or newer. '
-          'This app has not been tested on Windows yet.',
+          'It starts on Windows; no model has been run there with this app yet.',
         );
 
       case QvacOs.linux:
@@ -312,7 +312,7 @@ class QvacSupport {
             return say(
               QvacSupportLevel.documented,
               'On-device AI can run on this computer: QVAC supports Ubuntu 22.04 or newer. '
-              'This app has not been tested on Linux yet.',
+              'It starts on Linux; no model has been run there with this app yet.',
             );
           }
           return say(no, 'On-device AI needs Ubuntu 22.04 or newer. This computer runs Ubuntu ${d.osVersion}.');

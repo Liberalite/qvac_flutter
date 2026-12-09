@@ -20,6 +20,7 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 | `@qvac/sdk` 0.26.0 `dist/src/expo/plugins` (`withQvacSDK`, `withMobileBundle`, `withBareKit`), `dist/src/commands/bundle` (`link.js`, `ios-engine.js`, `entry-gen.js`); `bare-stow` 0.4.3 (`lib/target/bare-kit.js`, `lib/target/swift.js`, `lib/language/swift.js`); npm `@qvac/fabric-ios` and the other `-ios` packages | read 2026-12-09 | how QVAC builds its iOS worker, and the Swift package bare-stow writes |
 | github.com/holepunchto/bare-kit-swift, bare-stow-host-swift | tags `v2.6.0` (2026-12-04), `v0.2.2` (2026-12-01); `v0.2.3` is from 2026-12-07 | `Worklet`, `IPC`, the `JavaScriptCore` trait; `BareStowHost.IPC` |
 | docs.qvac.tether.io: platform support, JS/TS SDK, Expo tutorial | read 2026-12-09 | iOS 17+, arm64; simulators; JavaScriptCore by default |
+| pub.dev API (`/api/packages/<name>`, `/api/search?q=qvac`); github.com/subosito/flutter-action issue 345 | read 2026-12-09 | package names for 1.0; Flutter on Linux arm64 runners |
 
 ## Findings
 
@@ -63,6 +64,8 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 37. **No `SIMULATOR_*` variable reaches a Flutter app on the iOS 27.1 simulator**; `hw.machine` gives the Mac's CPU there and the model (`iPhone12,1`) on a device, and `hw.memsize` the Mac's memory.
 38. **The worker's phone limits follow the runtime context**: with `runtime: react-native` (what QVAC's Expo client sends) it caps the automatic prompt cache at 512 MB instead of 4 GB and drops multi-GPU settings; QVAC's Kotlin transport sends no `runtime`.
 39. **A local Swift package can be found from a plugin's manifest**: `Context.environment` and `FileManager` work in Xcode's manifest evaluation, so the plugin's `Package.swift` adds `QvacWorker` from `~/.qvac_flutter/ios/<version>` (or `QVAC_IOS_WORKER`) only when it exists.
+40. **`qvac_flutter` is taken on pub.dev** by another unofficial project (github.com/SebastianKumor/qvac_flutter: 0.3.0, published 2026-11-03, no verified publisher), with `qvac_flutter_whisper`. `qvac` and `qvac_dart` are free.
+41. **Flutter's setup action cannot install Flutter on Linux arm64 runners** (subosito/flutter-action issue 345: its release list has no Linux arm64 archive); a git clone of the release tag works there.
 
 ## How each finding was checked
 
@@ -88,3 +91,5 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 | 36 | the two pages, read 2026-12-09 |
 | 37 | `flutter test integration_test` on the simulator, printing the app's environment and `detectQvacDevice()` |
 | 38 | `@qvac/inference` 0.26.0 `runtime/state.js` (`isMobile`) and `llamacpp-completion/ops/kv-cache-session.js` |
+| 40 | `curl` of the pub.dev API |
+| 41 | the CI job `runtime (linux-arm64)` |

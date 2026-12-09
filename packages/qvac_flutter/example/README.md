@@ -8,7 +8,7 @@ flutter run -d macos
 flutter run -d macos --dart-define=QVAC_MODEL=/path/to/model.gguf --dart-define=QVAC_PROMPT="Why run AI on-device?"
 ```
 
-**On this device** (desktop) needs the QVAC runtime: `cd ../../qvac && dart run qvac:install_runtime`, then, for macOS, `dart run qvac:bundle_runtime`.
+**On this device** (desktop) needs the QVAC runtime: `cd ../../qvac && dart run qvac:install_runtime`, then `dart run qvac:bundle_runtime`, which the app build copies in (macOS: `Contents/Resources/qvac`; Windows and Linux: `data/qvac` beside the executable; `QVAC_BUNDLE_DIR` points at another folder).
 **QVAC server** works everywhere: start one with `qvac serve --openai` and enter its URL and a model alias.
 
 **On an iPhone** (iOS 17+): `cd ../../qvac && dart run qvac:install_ios_runtime aio` once, then `flutter run --release -d <iPhone>`. The chat field takes a registry source as well as a file, so the scripted demo can load a model straight from QVAC's registry (it downloads on the phone):

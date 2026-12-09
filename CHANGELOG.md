@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+Desktop runtime on Windows and Linux, and CI on every desktop (roadmap
+phase 1):
+
+- `dart run qvac:bundle_runtime` builds the self-contained runtime folder
+  on whichever computer it runs: darwin-arm64, darwin-x64, win32-x64,
+  linux-x64 and linux-arm64 (it builds for its own computer, as Flutter
+  builds desktop apps).
+- `QvacRuntime.locate()` finds the folder a Windows or Linux Flutter app
+  carries in `data/qvac` beside its executable; the example's CMake copies
+  it there (`QVAC_BUNDLE_DIR` points at another folder).
+- The example's integration test runs on desktop too: the worker starts
+  from the folder the app carries, answers a heartbeat and exits with
+  code 0. Run on macOS 26 here (409 ms).
+- CI: a `runtime` job installs the pinned runtime, makes the folder and
+  starts the worker from each, with no model, on linux-x64, linux-arm64,
+  win32-x64 and darwin-arm64; an `app` job runs the integration test in the
+  example app on Linux and Windows, with no other runtime where the app
+  looks. First run green (run 48274614630): the worker started from the
+  folder in 536 to 854 ms on all four hosts, and in the app in 615 ms on
+  Ubuntu 26.04 and 1300 ms on Windows 10.0.26100; every exit code 0. The
+  folder is 774.8 MB on linux-x64, 489.1 MB on linux-arm64, 630.8 MB on
+  win32-x64 and 211.9 MB on darwin-arm64.
+- `QvacSupport` on Windows and Linux now says the worker starts there and
+  that no model has been run there yet, instead of "not tested".
+- API docs build with no warnings: the generator escapes contract text
+  such as `[0, 1]`, which dartdoc read as links.
+- Roadmap phase 5 prepared: package layout, versioning, and a 1.0
+  checklist. `qvac_flutter` is already taken on pub.dev by another
+  unofficial project, so 1.0 needs new names.
+
 iOS on device (roadmap phase 3; built and run on the simulator, not yet on
 an iPhone):
 

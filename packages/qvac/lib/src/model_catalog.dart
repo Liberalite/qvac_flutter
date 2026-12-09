@@ -20,6 +20,32 @@ class QvacModel {
     this.replacedBy,
   });
 
+  /// A `ModelRegistryEntry` from `modelRegistryList`, `modelRegistrySearch` or
+  /// `modelRegistryGetModel`. Its [src] is `registry://<source>/<path>`, the
+  /// rule every model in `contract/0.26.0/models.json` follows.
+  factory QvacModel.fromRegistryEntry(Map<String, Object?> entry) {
+    int? n(String key) => (entry[key] as num?)?.toInt();
+    final source = entry['registrySource'] as String;
+    final path = entry['registryPath'] as String;
+    return QvacModel(
+      name: entry['name'] as String? ?? path,
+      src: 'registry://$source/$path',
+      engine: entry['engine'] as String? ?? '',
+      addon: entry['addon'] as String? ?? '',
+      expectedSize: n('expectedSize') ?? 0,
+      sha256Checksum: entry['sha256Checksum'] as String? ?? '',
+      quantization: entry['quantization'] as String? ?? '',
+      params: entry['params'] as String? ?? '',
+      registryPath: path,
+      registrySource: source,
+      modelId: entry['modelId'] as String?,
+      blobCoreKey: entry['blobCoreKey'] as String?,
+      blobBlockOffset: n('blobBlockOffset'),
+      blobBlockLength: n('blobBlockLength'),
+      blobByteOffset: n('blobByteOffset'),
+    );
+  }
+
   /// The constant's name, the same in the JS, Python and Kotlin SDKs.
   final String name;
 

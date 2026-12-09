@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:qvac_flutter/qvac_flutter.dart';
 
+import 'features.dart';
+
 void main() => runApp(const QvacExampleApp());
 
 class QvacExampleApp extends StatelessWidget {
@@ -15,7 +17,64 @@ class QvacExampleApp extends StatelessWidget {
       darkTheme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF009393), brightness: Brightness.dark),
       ),
-      home: const ChatPage(),
+      home: const HomePage(),
+    );
+  }
+}
+
+/// One tab per feature. Chat keeps its own on-device/server switch; the
+/// voice and search tabs share one connection made by `connectQvac`.
+class HomePage extends StatefulWidget {
+  const HomePage({super.key, this.connection});
+
+  /// Injected by tests; the app connects when asked.
+  final QvacConnection? connection;
+
+  @override
+  State<HomePage> createState() => _HomePageState();
+}
+
+class _HomePageState extends State<HomePage> {
+  late final holder = ConnectionHolder(widget.connection);
+  var tab = 0;
+
+  @override
+  void dispose() {
+    holder.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final page = switch (tab) {
+      0 => const ChatPage(),
+      1 => ConnectionGate(
+        holder: holder,
+        build: (c) => VoiceInPage(connection: c),
+      ),
+      2 => ConnectionGate(
+        holder: holder,
+        build: (c) => VoiceOutPage(connection: c),
+      ),
+      3 => ConnectionGate(
+        holder: holder,
+        build: (c) => SearchPage(connection: c),
+      ),
+      _ => const DevicePage(),
+    };
+    return Scaffold(
+      body: SafeArea(child: page),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: tab,
+        onDestinationSelected: (i) => setState(() => tab = i),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), label: 'Chat'),
+          NavigationDestination(icon: Icon(Icons.mic_none), label: 'Voice in'),
+          NavigationDestination(icon: Icon(Icons.volume_up_outlined), label: 'Voice out'),
+          NavigationDestination(icon: Icon(Icons.manage_search), label: 'Search'),
+          NavigationDestination(icon: Icon(Icons.developer_board), label: 'Device'),
+        ],
+      ),
     );
   }
 }
@@ -72,7 +131,11 @@ class _ChatPageState extends State<ChatPage> {
     if (model.isEmpty) return;
     if (chat.backend == null || chat.backend!.onDevice != (mode == Mode.onDevice)) {
       await chat.connect(
-        () async => mode == Mode.onDevice ? startOnDevice() : ServerChatBackend(Uri.parse(server.text.trim())),
+        // On device when QvacSupport allows it; the server URL is the fallback
+        // if this device cannot run QVAC or the worker does not start.
+        () async => mode == Mode.onDevice
+            ? startOnDevice(fallbackServer: Uri.tryParse(server.text.trim()))
+            : ServerChatBackend(Uri.parse(server.text.trim())),
       );
       if (chat.backend == null) return;
     }

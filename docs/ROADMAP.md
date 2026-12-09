@@ -48,8 +48,11 @@ The native code stays small: start the worklet, move bytes, stop it. Types, stre
 |---|---|
 | Generate typed Dart from `contract/<version>` | **Done.** `tool/generate.dart` writes `QvacApi` (54 methods + 3 progress variants), `QvacMethod`, 26 vocabularies, error codes and 531 `QvacModels`; a test fails on drift. Typed *response* classes are still maps. |
 | `loadModel` with progress, registry downloads, `assessModelFit` | **Done.** Fit check verified live; the progress callback verified against a local load and in unit tests; a registry download ran once (Whisper Tiny). |
-| Duplex streams (`transcribeStream`, `textToSpeechStream`, ...) | **Done for transcription**, verified live. `textToSpeechStream` is callable through `client.api`; a typed helper and a live test are next. |
+| Duplex streams (`transcribeStream`, `textToSpeechStream`, ...) | **Done for transcription**, verified live. **Typed `textToSpeechStream` done**, unit-tested against a scripted worker: text goes in as pieces, audio comes back as `SpeechChunk`s (16-bit mono PCM with its sample rate), and a cancel returns at once even while the worker waits for text. Its live test (Supertonic 3 Q4, 85 MB, the spoken audio heard back by Whisper) is written and skipped until that model may be downloaded. |
 | Bundle Bare, the worker and its addons inside the app | **Done on macOS.** `dart run qvac:bundle_runtime` writes a self-contained folder (Bare, a 165 KB `bridge.bundle` packed with bare-tcp and bare-env, the worker from the SDK's own bundler, 37 add-ons; 211.9 MB, no JavaScript files) offline in 2.0 s; `QvacRuntime.bundled(dir)` runs it, warm start 260 ms. The example's build phase copies it into `Contents/Resources/qvac` and signs every add-on with the app's identity; the App Sandbox is on and Bare inherits it (checked with the kernel's `sandbox_check`). The sandboxed app chatted with Qwen3 4B at 130 tok/s. Left: Windows and Linux folders, Developer ID signing with the hardened runtime and notarization, a file picker so a sandboxed app can open a model anywhere on disk. |
+| Typed SDK layer with the JS SDK's names | **Done.** `completion`, `embed`/`embedBatch`, `transcribe`/`transcribeStream`, `textToSpeech`/`textToSpeechStream`, `translate`, `ocr`, `diffusion`, `finetune`, `createVectorIndex`/`loadVectorIndex` (0.26.0 has no `rag` call; retrieval is embeddings plus this index), the registry and model helpers, and `cancel`, each with typed results; long calls return a run (stream plus `result`). Unit-tested against a scripted worker; completion, transcription, the vector index and the fit check also ran live. Live runs of speech, OCR, NMT translation, embeddings, diffusion and finetuning wait for model downloads. |
+| Device support check with server fallback | **Done.** `QvacSupport` decides from OS, version, CPU and memory, then the worker's fit check; `connectQvac` and the controllers run on the device or fall back to a QVAC server. The x64 build ran under Rosetta 2 on the GPU at 125 tok/s ([SUPPORT.md](SUPPORT.md)). |
+| Flutter controllers per feature | **Done.** Chat, voice in, voice out and search, each on either route, in the example app's tabs. |
 | CI on macOS, Windows and Linux with a tiny model, cached | Not started. |
 
 Exit test: a signed macOS app and a Windows build download a model, chat, transcribe and speak, with no runtime installed beforehand.
@@ -62,6 +65,7 @@ Exit test: a signed macOS app and a Windows build download a model, chat, transc
 | Pipe the worklet's IPC bytes to Dart (`BasicMessageChannel` with binary codec, or an FFI ring buffer if throughput needs it) | Dart `RpcClient` and stow framing reused as is |
 | First check: does the official AAR expose its IPC stream, or only its Kotlin client? | if only the client: fall back to raw-JSON calls through the Kotlin SDK, still one Dart API |
 | `abiFilters` arm64-v8a, model storage under the app's files dir, background and resume (`suspend` / `resume` methods) | QVAC needs a real phone: no emulators |
+| Device check: on device only on Android 10 (API 29) or later, arm64, a real phone; the app itself keeps Flutter's minimum, Android 7 (API 24), and older phones, 32-bit phones and emulators use the server | QVAC docs; `QvacSupport` already says so, and names what a phone lacks |
 
 Exit test: a Pixel-class phone loads a 1B model and streams a chat from the same example app.
 
@@ -71,7 +75,7 @@ Exit test: a Pixel-class phone loads a 1B model and streams a chat from the same
 |---|---|
 | Embed bare-kit-swift (2.5.0 or newer) and the worker bundle and addons, as QVAC's Expo plugin does (`ios/QvacBareKit`) | JavaScriptCore by default, so any Apple account can sign; V8 needs an extra entitlement |
 | Same byte pipe to Dart over a platform channel | |
-| iOS 17 minimum, Metal, memory limits, model storage outside iCloud backup | |
+| On device only on iOS 17 or later (arm64); the app itself keeps Flutter's minimum, iOS 15, and iOS 15 and 16 use the server. Metal, memory limits, model storage outside iCloud backup | QVAC docs; `QvacSupport` already says so |
 
 Exit test: an iPhone runs the example app on device, signed with a free Apple account.
 

@@ -1,8 +1,9 @@
 // Phase 1 against a real QVAC worker. The first group needs only a local
 // GGUF (QVAC_LIVE_MODEL). The second downloads small models from the QVAC
 // registry and runs only with QVAC_LIVE_DOWNLOAD=1:
-//   QWEN3_600M_INST_Q4 (about 382 MB), WHISPER_TINY (about 78 MB) and
-//   VAD_SILERO_5_1_2 (about 0.9 MB).
+//   QWEN3_600M_INST_Q4 (about 382 MB), WHISPER_TINY (about 78 MB),
+//   VAD_SILERO_5_1_2 (about 0.9 MB) and TTS_MULTILINGUAL_SUPERTONIC3_Q4_0
+//   (about 85 MB). One test alone: add --plain-name '<its name>'.
 @Tags(['live'])
 library;
 
@@ -97,6 +98,50 @@ void main() {
           : Platform.isMacOS
           ? false
           : 'needs macOS say and afconvert',
+      timeout: const Timeout(Duration(minutes: 10)),
+    );
+
+    test(
+      'streaming speech: text in pieces, audio out, heard back by Whisper',
+      () async {
+        final tts = await client.loadRegistryModel(
+          QvacModels.TTS_MULTILINGUAL_SUPERTONIC3_Q4_0,
+          // 16 kHz, so Whisper can listen to the result as it is.
+          modelConfig: {'ttsEngine': 'supertonic', 'language': 'en', 'voice': 'F1', 'outputSampleRate': 16000},
+          onProgress: (_) {},
+        );
+        final watch = Stopwatch()..start();
+        Duration? firstAudio;
+        final chunks = <SpeechChunk>[];
+        final pieces = Stream.fromIterable(['The quick brown ', 'fox jumps over ', 'the lazy dog.']);
+        await for (final chunk in client.textToSpeechStream(modelId: tts, text: pieces, accumulateSentences: true)) {
+          firstAudio ??= watch.elapsed;
+          chunks.add(chunk);
+        }
+        final elapsed = watch.elapsed;
+        final samples = chunks.fold<int>(0, (n, c) => n + c.samples.length);
+        final rate = chunks.first.sampleRate!;
+        print(
+          'spoke ${(samples / rate).toStringAsFixed(2)} s at $rate Hz in ${chunks.length} chunks; '
+          'first audio ${firstAudio!.inMilliseconds} ms, all ${elapsed.inMilliseconds} ms',
+        );
+        expect(rate, 16000);
+        expect(samples / rate, greaterThan(1));
+
+        final asr = await client.loadRegistryModel(
+          QvacModels.WHISPER_TINY,
+          modelConfig: {'audioFormat': 's16le', 'language': 'en', 'vadModelSrc': QvacModels.VAD_SILERO_5_1_2.src},
+          onProgress: (_) {},
+        );
+        // Half a second of silence at the end lets the voice detector close the sentence.
+        final audio = Stream.fromIterable([for (final c in chunks) c.bytes, Uint8List(rate)]);
+        final heard = (await client.transcribeStream(modelId: asr, audio: audio).toList()).join();
+        print('heard: $heard');
+        expect(heard.toLowerCase(), contains('fox'));
+        await client.unloadModel(asr);
+        await client.unloadModel(tts);
+      },
+      skip: download ? false : noDownload,
       timeout: const Timeout(Duration(minutes: 10)),
     );
   });

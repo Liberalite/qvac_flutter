@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
 import '../errors.dart';
 import '../models.dart';
+import '../results.dart';
 
 /// A client for `qvac serve --openai`: QVAC's OpenAI-compatible HTTP server.
 ///
@@ -95,6 +97,49 @@ class QvacServerClient {
     return [
       for (final item in data) [for (final x in (item as Map)['embedding'] as List) (x as num).toDouble()],
     ];
+  }
+
+  /// Transcribes a recording (WAV, MP3, FLAC, ... as the server's model
+  /// takes it) with `/v1/audio/transcriptions`; returns the text.
+  Future<String> transcriptions({
+    required String model,
+    required List<int> audio,
+    String filename = 'audio.wav',
+    String? prompt,
+  }) async {
+    final request = http.MultipartRequest('POST', baseUrl.resolve('audio/transcriptions'))
+      ..fields['model'] = model
+      ..fields['response_format'] = 'json'
+      ..files.add(http.MultipartFile.fromBytes('file', audio, filename: filename));
+    if (prompt != null) request.fields['prompt'] = prompt;
+    if (apiKey != null) request.headers['Authorization'] = 'Bearer $apiKey';
+    final json = _decode(await http.Response.fromStream(await _http.send(request)));
+    final text = json['text'];
+    if (text is! String) throw QvacException('Transcription reply had no text', code: 'INVALID_REPLY', details: json);
+    return text;
+  }
+
+  /// Speaks [input] with `/v1/audio/speech` and returns the audio as 16-bit
+  /// mono PCM with its sample rate (the server's `pcm` format and its
+  /// `X-Audio-Sample-Rate` header). [voice] is required unless the server
+  /// configures a default voice.
+  Future<Speech> speech({required String model, required String input, String? voice}) async {
+    final response = await _http.post(
+      baseUrl.resolve('audio/speech'),
+      headers: _headers,
+      body: jsonEncode({'model': model, 'input': input, 'voice': ?voice, 'response_format': 'pcm'}),
+    );
+    if (response.statusCode != 200) throw _httpError(response.statusCode, response.body);
+    final bytes = response.bodyBytes;
+    if (bytes.length.isOdd) {
+      throw QvacException('Speech reply has ${bytes.length} bytes, not whole samples', code: 'INVALID_REPLY');
+    }
+    final data = ByteData.sublistView(bytes);
+    final samples = Int16List(bytes.length ~/ 2);
+    for (var i = 0; i < samples.length; i++) {
+      samples[i] = data.getInt16(i * 2, Endian.little);
+    }
+    return Speech(samples: samples, sampleRate: int.tryParse(response.headers['x-audio-sample-rate'] ?? ''));
   }
 
   void close() => _http.close();

@@ -14,10 +14,14 @@ On desktop the app talks to the QVAC worker directly, with no Node.js and no HTT
 | Platform | On-device (QVAC worker) | Through a QVAC server |
 |---|---|---|
 | macOS (Apple silicon) | **Works.** Tested here, including the Flutter app. | **Works.** Tested here. |
+| macOS, x64 app under Rosetta 2 | **Works**, on the GPU: 125 tok/s, measured here | Works |
+| Intel Mac | Untested: QVAC documents Apple silicon only ([SUPPORT.md](docs/SUPPORT.md#intel-macs)) | Works |
 | Linux, Windows | Same code path as macOS. Not yet run on those systems. | Same code as macOS. |
 | Android | Planned: Bare Kit behind a byte pipe ([roadmap](docs/ROADMAP.md#phase-2-android)) | Works (HTTP) |
 | iOS | Planned: bare-kit-swift behind the same pipe ([roadmap](docs/ROADMAP.md#phase-3-ios)) | Works (HTTP) |
 | Web | Not possible: a browser has no Bare runtime | Works (HTTP); the example builds for web |
+
+Every OS, version and CPU, each marked measured or from QVAC's docs, is in [docs/SUPPORT.md](docs/SUPPORT.md). `QvacSupport` applies that table at run time, and `connectQvac` sends any device that cannot run QVAC to a QVAC server instead of failing.
 
 Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0.26.0 and Bare 1.40.0. Details are in [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
@@ -30,8 +34,8 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
 | Self-contained runtime folder (Bare, bridge, worker, 37 add-ons, no JavaScript files) | 211.9 MB, built in 2.0 s; warm start 260 ms |
 | macOS example with that folder inside the `.app`, signed | chats: 143 tok/s without the App Sandbox, 130 tok/s with it (one run each); its Bare runs in the app's sandbox |
-| Unit tests | 63 (`packages/qvac`) + 4 (`qvac_flutter`) + 2 (example) pass |
-| Live tests against the real worker | 7 pass; the registry chat test (a 382 MB download) has not run yet |
+| Unit tests (2026-12-09) | 115 (`packages/qvac`) + 17 (`qvac_flutter`) + 4 (example) pass |
+| Live tests against the real worker (2026-12-09) | 11 pass; 6 more download registry models and are skipped without `QVAC_LIVE_DOWNLOAD=1` (of those, only live transcription has ever run, on 2026-12-08) |
 
 ## How it works
 
@@ -101,6 +105,30 @@ await for (final text in client.transcribeStream(modelId: whisperId, audio: micr
 }
 ```
 
+### The JS SDK's calls, typed
+
+```dart
+// Each method has the @qvac/sdk 0.26.0 name; long calls return a run:
+// a stream of what arrives plus a `result` (the JS handle's promises).
+final run = client.completion(modelId: chatId, history: [ChatMessage.user('Hi')]);
+await for (final e in run.events) { /* contentDelta, toolCall, completionStats, ... */ }
+final done = await run.result;            // CompletionFinal: contentText, toolCalls, stats, stopReason
+
+final heard = await client.transcribe(modelId: whisperId, audioChunk: QvacMedia.file('memo.wav'));
+final speech = await client.textToSpeech(modelId: ttsId, text: 'Hello.', voice: 'F1').result;  // .toWav()
+final es = await client.translate(modelId: nmtId, modelType: 'nmt', text: 'Good morning.', to: 'es').text;
+final blocks = await client.ocr(modelId: ocrId, image: QvacMedia.file('page.png')).blocks;
+final images = await client.diffusion(modelId: sdId, prompt: 'a red fox in snow').outputs;
+final vectors = (await client.embedBatch(modelId: embedId, inputs: docs)).embedding;
+final index = await client.createVectorIndex(dim: vectors.first.length);  // retrieval: 0.26.0 has no `rag` call
+await client.cancel(requestId: run.requestId);
+
+// Can this device run it? Measured, documented by QVAC, untested or unsupported, and why.
+final support = QvacSupport.check(detectQvacDevice());
+```
+
+One runnable example per call is in [`packages/qvac/example`](packages/qvac/example): `qvac_chat`, `qvac_transcribe`, `qvac_speak`, `qvac_translate`, `qvac_ocr`, `qvac_search`, `qvac_diffusion`, `qvac_finetune`, `qvac_registry`, `qvac_support`.
+
 ### Any platform, through a QVAC server
 
 ```dart
@@ -119,7 +147,7 @@ cd packages/qvac_flutter/example
 flutter run -d macos   # or windows, linux, chrome, an Android or iOS device
 ```
 
-Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
+Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. The other tabs run voice in, voice out and search on one connection that `connectQvac` makes (on this device when it can, else the server), and **Device** shows what `QvacSupport` says about this machine. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
 
 On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_flutter/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model file must sit inside the app's container, `~/Library/Containers/io.github.liberalite.qvacFlutterExample/Data/`, or come from the QVAC registry.
 
@@ -140,7 +168,7 @@ docs/                     ARCHITECTURE, ROADMAP, SCAN, BENCHMARKS
 
 ```bash
 dart pub get
-(cd packages/qvac && dart test -x live)                 # 58 unit tests, no runtime needed
+(cd packages/qvac && dart test -x live)                 # unit tests, no runtime needed
 (cd packages/qvac_flutter && flutter test)              # controller tests
 (cd packages/qvac_flutter/example && flutter test)      # widget tests
 # against the real worker (needs the runtime and a local GGUF):

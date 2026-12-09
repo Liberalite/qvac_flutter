@@ -137,6 +137,134 @@ void main() {
       ]);
       expect(await texts, [' Hello', ' world.']);
     });
+
+    test('QvacClient.textToSpeechStream sends text as UTF-8 and yields audio with its rate', () async {
+      final peer = FakePeer();
+      final client = QvacClient(RpcJsonTransport(peer.client));
+      final text = StreamController<String>();
+      final chunks = client
+          .textToSpeechStream(modelId: 't', text: text.stream, accumulateSentences: true, voice: 'F1')
+          .toList();
+      await settle();
+      peer.reply([encodeStream(1, StreamFlag.request | StreamFlag.open)]);
+      final request = json((peer.decoded[2] as StreamMessage).data!);
+      expect(request['type'], 'textToSpeechStream');
+      expect(request['modelId'], 't');
+      expect(request['accumulateSentences'], true);
+      expect(request['voice'], 'F1');
+      expect(request['requestId'], isA<String>());
+
+      text
+        ..add('Héllo ')
+        ..add('')
+        ..add('world.');
+      await text.close();
+      await settle();
+      final up = peer.decoded.whereType<StreamMessage>().where((m) => m.data != null).skip(1);
+      expect(up.map((m) => utf8.decode(m.data!)), ['Héllo ', 'world.'], reason: 'empty pieces are not sent');
+      expect((peer.decoded.last as StreamMessage).flags, StreamFlag.request | StreamFlag.end);
+
+      // 1, -2 and 32767 as little-endian int16, the way the worker sends `pcm`.
+      final pcm = base64Encode([1, 0, 0xfe, 0xff, 0xff, 0x7f]);
+      peer.reply([
+        encodeStream(
+          1,
+          StreamFlag.response | StreamFlag.data,
+          data: line({
+            'type': 'textToSpeechStream',
+            'buffer': <int>[],
+            'pcm': pcm,
+            'done': false,
+            'sampleRate': 16000,
+            'chunkIndex': 0,
+            'sentenceChunk': 'Héllo world.',
+          }),
+        ),
+        // No rate on this frame: the chunk keeps the last one reported.
+        encodeStream(
+          1,
+          StreamFlag.response | StreamFlag.data,
+          data: line({
+            'type': 'textToSpeechStream',
+            'buffer': [5, -5],
+            'done': false,
+          }),
+        ),
+        // A frame with no audio yields nothing.
+        encodeStream(
+          1,
+          StreamFlag.response | StreamFlag.data,
+          data: line({'type': 'textToSpeechStream', 'buffer': <int>[], 'done': false, 'isLast': true}),
+        ),
+        encodeStream(
+          1,
+          StreamFlag.response | StreamFlag.data,
+          data: line({'type': 'textToSpeechStream', 'buffer': <int>[], 'done': true, 'stopReason': 'completed'}),
+        ),
+      ]);
+      final got = await chunks;
+      expect(got.map((c) => c.samples.toList()), [
+        [1, -2, 32767],
+        [5, -5],
+      ]);
+      expect(got.map((c) => c.sampleRate), [16000, 16000]);
+      expect(got.first.sentence, 'Héllo world.');
+      expect(got.first.chunkIndex, 0);
+      expect(got.first.bytes, [1, 0, 0xfe, 0xff, 0xff, 0x7f]);
+    });
+
+    test('textToSpeechStream: a worker error and bad PCM reach the listener as QvacException', () async {
+      final peer = FakePeer();
+      final client = QvacClient(RpcJsonTransport(peer.client));
+      final errors = <Object>[];
+      final done = Completer<void>();
+      client
+          .textToSpeechStream(modelId: 't', text: Stream.value('Hi.'))
+          .listen((_) {}, onError: errors.add, onDone: done.complete);
+      await settle();
+      peer.reply([
+        encodeStream(1, StreamFlag.request | StreamFlag.open),
+        encodeStream(
+          1,
+          StreamFlag.response | StreamFlag.data,
+          data: line({
+            'type': 'textToSpeechStream',
+            'buffer': <int>[],
+            'pcm': base64Encode([1, 2, 3]),
+            'done': false,
+          }),
+        ),
+        encodeStream(
+          1,
+          StreamFlag.response | StreamFlag.data,
+          data: line({'type': 'error', 'message': 'textToSpeechStream requires a TTS model with runStreaming'}),
+        ),
+        encodeStream(1, StreamFlag.response | StreamFlag.end),
+      ]);
+      await done.future;
+      expect(errors, hasLength(2));
+      expect(errors.first, isA<QvacException>().having((e) => e.code, 'code', 'INVALID_REPLY'));
+      expect(errors.last, isA<QvacException>().having((e) => e.message, 'message', contains('runStreaming')));
+    });
+
+    test(
+      'textToSpeechStream: cancelling while the worker is quiet returns at once and closes both directions',
+      () async {
+        final peer = FakePeer();
+        final client = QvacClient(RpcJsonTransport(peer.client));
+        final text = StreamController<String>();
+        final sub = client.textToSpeechStream(modelId: 't', text: text.stream).listen((_) {});
+        await settle();
+        peer.reply([encodeStream(1, StreamFlag.request | StreamFlag.open)]);
+        text.add('Waiting for more');
+        await settle();
+        await sub.cancel().timeout(const Duration(seconds: 1));
+        final flags = peer.decoded.whereType<StreamMessage>().map((m) => m.flags).toList();
+        expect(flags, contains(StreamFlag.request | StreamFlag.close));
+        expect(flags, contains(StreamFlag.response | StreamFlag.destroy));
+        expect(text.hasListener, isFalse, reason: 'the text source is released');
+      },
+    );
   });
 
   group('registry loads', () {

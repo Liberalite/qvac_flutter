@@ -38,6 +38,15 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 18. **bare-pack's `writeFile` can return the resolution** of an offloaded add-on. The bridge bundle points its add-ons at the worker's `index.bundle.d`, so the same file is never shipped or loaded twice.
 19. **A sandboxed app's helper is signed with exactly `app-sandbox` and `inherit`** (Apple's App Sandbox docs: any other sandbox key aborts the child). `inherit` only makes sense under a sandboxed parent, so the build phase reads the app's entitlements and adds it only then; the unsandboxed case with `inherit` was not tried.
 
+20. **`@qvac/sdk` 0.26.0 has no `rag` function.** Its `dist/index.d.ts` exports `embed`, `embedBatch`, `createVectorIndex` and `loadVectorIndex`; `examples/rag/*.js` build retrieval from them (TurboVec in the worker, or an outside store). The Dart SDK layer mirrors those names.
+21. **SDK 0.26.0 pins `@qvac/fabric` 0.36.1**, whose optional dependencies are darwin-arm64, darwin-x64, linux-x64, linux-arm64 and win32-x64 (android-arm64 and ios are peers). npm has `@qvac/fabric-darwin-x64` up to 0.38.0 and no `@qvac/fabric-win32-arm64` (404); `bare-runtime-win32-arm64` 1.40.0 exists.
+22. **Every QVAC and Bare binary for macOS is linked for macOS 13.0** (`vtool -show-build`: `minos 13.0`, arm64 and x64 alike, one x64 add-on 12.0), while QVAC's docs say macOS 14. macOS 12 cannot load them.
+23. **The x64 build runs under Rosetta 2 on the GPU.** An x86_64 Bare on Apple silicon is translated (`P_TRANSLATED`), reports `backendDevice: gpu`, and chatted at 125 tok/s with Qwen3 4B; an x86_64 process reads `hw.optional.arm64 = 1` and `sysctl.proc_translated = 1`.
+24. **`translate` with `modelType: llm` and Qwen3 4B Instruct 2507 returns one empty token**, through the raw contract call too; QVAC's LLM translation likely expects a translation-tuned model (the registry has SalamandraTA). Not investigated further.
+25. **A chat GGUF does not load as an embedding model** (`llamacpp-embedding`: "model initialization returned a null model/context"). The worker's vector index needs no loaded model: it took hand-made vectors.
+26. **`transcribe(metadata: true)` sends segments, not text**; the Dart `Transcription.text` joins them. A WAV given as bytes transcribes even when Whisper was loaded with `audioFormat: s16le` for live audio.
+27. **`qvac serve --openai` 0.22.0's audio routes:** `/v1/audio/transcriptions` takes multipart `file` and `model` and answers `{text}`; `/v1/audio/speech` with `response_format: pcm` answers raw 16-bit mono PCM with the rate in `X-Audio-Sample-Rate`, and needs `voice` unless the server sets a default (read from `dist/serve/extensions/openai`).
+
 ## How each finding was checked
 
 | Finding | Check |
@@ -50,3 +59,6 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 | 12 | `flutter pub get` refused `test` 1.33.0 |
 | 17, 18 | `dart run qvac:bundle_runtime` (`network: false`, no npm install), then the bundled live test |
 | 19 | the sandboxed example chats; `sandbox_check` reports its Bare child sandboxed |
+| 20, 21, 27 | read in the installed `@qvac/sdk` 0.26.0 `dist`, `npm view`, and `@qvac/cli` 0.22.0's `dist` |
+| 22 | `vtool -show-build` over every `prebuilds/darwin-*/*.bare` and both Bare binaries |
+| 23 to 26 | live runs on 2026-12-09 (`test/live_sdk_test.dart`, [SUPPORT.md](SUPPORT.md#intel-macs)) |

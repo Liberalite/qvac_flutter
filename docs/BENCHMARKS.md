@@ -51,6 +51,18 @@ Same machine and software; Qwen3 4B Instruct 2507 Q4_K_M.
 
 The sandboxed run's first token (489 ms against about 40 ms elsewhere) is a single measurement; its cause was not measured.
 
+## The SDK layer and device support (2026-12-09)
+
+| Run | Result |
+|---|---|
+| `completion` through the typed run (Qwen3 4B), `result.stats` | `backendDevice: gpu`, stop reason `eos` |
+| `transcribe` a 2.5 s WAV of macOS `say`, from a file and as bytes (Whisper Tiny, cached) | "The quick brown fox jumps over the lazy dog." both ways; one timed segment 0.00 to 2.50 s |
+| Live transcription with the voice-in controller's model config (`s16le`, Silero VAD), 100 ms chunks | the same sentence, 109 ms for the whole stream |
+| Worker vector index: create, add 3, search, write, load, search, dispose | best hit right, score 1.0000; the snapshot reloads with 3 entries |
+| `QvacSupport.check` on this Mac | macOS 26.7.3, arm64, 128 GB: measured |
+| `QvacSupport.checkFit` for `QWEN3_600M_INST_Q4` and `WHISPER_TINY`, no download | fits |
+| x64 worker under Rosetta 2, Qwen3 4B, 102 tokens | 124.9 tok/s, first token 530 ms, GPU; first start 14.6 s, load 5.6 s ([SUPPORT.md](SUPPORT.md#intel-macs)) |
+
 ## The server route
 
 | Run | Result |

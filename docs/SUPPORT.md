@@ -1,0 +1,89 @@
+# Device support
+
+Where QVAC runs on the device, where an app must use a QVAC server, and how sure each answer is. `QvacSupport.check` encodes this table (`packages/qvac/lib/src/support.dart`); `connectQvac` and `startOnDevice` follow it, so a device that cannot run QVAC goes to the server instead of failing.
+
+Checked 2026-12-09 with QVAC SDK 0.26.0 (`@qvac/fabric` 0.36.1) and Bare 1.40.0, on an Apple M5 Max with macOS 26.7.3.
+
+## How to read it
+
+| Mark | Meaning | What `connectQvac` does |
+|---|---|---|
+| **measured** | qvac_flutter ran QVAC there and measured it | starts the worker on the device |
+| **QVAC docs** | QVAC's own docs list it; qvac_flutter has not run there | starts the worker on the device |
+| **untested** | neither: it may work | uses the server, unless the app passes `allowUntested: true` |
+| **server only** | below QVAC's minimum, no engine build exists, or qvac_flutter cannot start the worker there yet | uses the server |
+
+The app itself keeps Flutter's minimums: Android 7 (API 24), iOS 15, macOS 12. Every device Flutter runs on can use the server route.
+
+## The matrix
+
+| OS | Version | CPU | On device | Source |
+|---|---|---|---|---|
+| macOS | 26 | Apple silicon (arm64) | **on device** | measured: 140 to 147 tok/s with Qwen3 4B ([BENCHMARKS](BENCHMARKS.md)) |
+| macOS | 14 to 25 | Apple silicon | **on device** | QVAC docs (macOS 14+, Apple silicon) |
+| macOS | 13 | Apple silicon | untested | measured: every QVAC binary is linked for macOS 13.0; QVAC docs say 14 |
+| macOS | 12 | any | server only | measured: the binaries need macOS 13.0 (`vtool -show-build`: `minos 13.0`) |
+| macOS | 26 | x64 app under Rosetta 2 on Apple silicon | **on device** | measured: see [Intel Macs](#intel-macs) |
+| macOS | 13 to 25 | x64 app under Rosetta 2 | untested | the Rosetta run was on macOS 26 only |
+| macOS | 13+ | Intel Mac (x64) | untested | QVAC docs list Apple silicon only; the Intel build was never run on Intel hardware |
+| Windows | 10, 11 | x64 | **on device** | QVAC docs (Windows 10+, x64; Vulkan, CUDA); not run by qvac_flutter |
+| Windows | 11 | ARM (x64 app under emulation) | untested | no ARM build; only the x64 build under Windows' x64 emulation, never run |
+| Windows | 11 | ARM (arm64 app) | server only | measured: npm has no `@qvac/fabric-win32-arm64` (404) |
+| Linux | Ubuntu 22.04+ | x64, arm64 | **on device** | QVAC docs (Ubuntu 22+; Vulkan, CUDA, ROCm); not run by qvac_flutter |
+| Linux | Ubuntu 20.04 | x64, arm64 | server only | QVAC docs minimum is Ubuntu 22 |
+| Linux | other distributions | x64, arm64 | untested | QVAC documents Ubuntu only |
+| Linux | any | 32-bit ARM, others | server only | measured: `@qvac/fabric` 0.36.1 ships linux-x64 and linux-arm64 only |
+| Android | 10+ (API 29+) | arm64, real phone | server only, for now | QVAC docs support it; qvac_flutter's on-device route is [roadmap phase 2](ROADMAP.md#phase-2-android) |
+| Android | 7 to 9 (API 24 to 28), or 32-bit, or an emulator | any | server only | QVAC docs: Android 10+, arm64, physical devices only |
+| iOS | 17+ | arm64 | server only, for now | QVAC docs support it; qvac_flutter's on-device route is [roadmap phase 3](ROADMAP.md#phase-3-ios) |
+| iOS | 15, 16 | arm64 | server only | QVAC docs: iOS 17+ |
+| Web | any browser | any | server only | a browser has no Bare runtime |
+
+Memory: QVAC recommends 4 GB. Below 4 GB a device the table calls on-device becomes untested. Before a registry model loads, `QvacSupport.checkFit` asks the worker whether it fits; the controllers refuse a model that does not, with the worker's reason, before downloading anything.
+
+## Intel Macs
+
+QVAC's docs list Apple silicon only, yet SDK 0.26.0 depends on `@qvac/fabric` 0.36.1, whose optional dependencies include `@qvac/fabric-darwin-x64` (npm also has 0.37.0 and 0.38.0 of it). Measured on 2026-12-09 on the M5 Max:
+
+| Step | Result |
+|---|---|
+| `npm install --cpu x64 --os darwin` of the pinned runtime | 226 packages in 31 s; Bare 1.40.0 x86_64, `@qvac/fabric-darwin-x64` 0.36.1; 55 of 56 x64 add-ons linked for macOS 13.0, one for 12.0 |
+| The x64 Bare process | translated by Rosetta 2 (`ps` flags show `P_TRANSLATED`) |
+| Worker start, first run | 14.6 s (Rosetta translates the binaries once) |
+| Load Qwen3 4B Q4 (2.5 GB) | 5.6 s |
+| Chat, 102 tokens | 124.9 tok/s, first token 530 ms, `backendDevice: gpu` (Metal works under Rosetta 2) |
+| Same prompt, native arm64, for comparison | 140 to 147 tok/s, first token 39 to 42 ms (BENCHMARKS, 2026-12-08) |
+
+So an x64-only macOS app on Apple silicon can run QVAC on the GPU. A real Intel Mac is a different machine: Intel or AMD graphics, no Apple GPU. It stays untested until someone runs it there.
+
+Reproduce:
+
+```bash
+mkdir -p ~/.qvac_flutter/runtime-darwin-x64 && cd ~/.qvac_flutter/runtime-darwin-x64
+echo '{"private":true}' > package.json
+npm install --cpu x64 --os darwin --save-exact --ignore-scripts @qvac/sdk@0.26.0 bare-runtime@1.40.0 bare-tcp@2.6.1 bare-env@3.0.1
+chmod +x node_modules/bare-runtime-darwin-x64/bin/bare
+```
+
+```bash
+cd packages/qvac && QVAC_SDK_DIR=~/.qvac_flutter/runtime-darwin-x64/node_modules/@qvac/sdk QVAC_BARE_PATH=~/.qvac_flutter/runtime-darwin-x64/node_modules/bare-runtime-darwin-x64/bin/bare dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf "In three bullet points: why run AI on-device?"
+```
+
+## Windows on ARM
+
+npm has `bare-runtime-win32-arm64` (Bare itself runs there) but no `@qvac/fabric-win32-arm64`: QVAC's engine has no Windows ARM build. An x64 build of a Flutter app runs on Windows 11 on ARM under Microsoft's x64 emulation, and could then load the x64 engine. That path was not run. `detectQvacDevice` reads the machine's CPU from `PROCESSOR_IDENTIFIER` to tell an emulated x64 process from a real x64 PC; that reading was not checked on ARM hardware either.
+
+## How the device is read
+
+`detectQvacDevice()` (`packages/qvac/lib/src/io/device.dart`), read once per process:
+
+| Field | Source | Checked |
+|---|---|---|
+| CPU of this process | `Abi.current()` from `dart:ffi` | macOS arm64 |
+| macOS version, memory, machine CPU | `Platform.operatingSystemVersion`; `sysctl hw.memsize`, `hw.optional.arm64` | macOS 26 arm64; an x86_64 process under Rosetta reads `hw.optional.arm64 = 1` |
+| Linux distribution, version, memory | `/etc/os-release`, `/proc/meminfo` | not run |
+| Android API level, emulator, memory | `getprop ro.build.version.sdk`, `ro.kernel.qemu`, `ro.hardware`; `/proc/meminfo` | not run |
+| Windows version, machine CPU | `Platform.operatingSystemVersion`, `PROCESSOR_IDENTIFIER` | not run |
+| iOS version, simulator | `Platform.operatingSystemVersion`, `SIMULATOR_DEVICE_NAME` | not run |
+
+A probe that fails leaves its field unknown. An unknown macOS version or Linux distribution is untested; on Windows an unknown version is still 10 or later, since Flutter runs on nothing older.

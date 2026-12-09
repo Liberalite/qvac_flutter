@@ -2,7 +2,8 @@
 
 ## Unreleased
 
-Roadmap phase 1: a macOS app that carries its own QVAC runtime.
+Roadmap phase 1: a macOS app that carries its own QVAC runtime, and
+streaming speech.
 
 - `dart run qvac:bundle_runtime [folder]` writes a self-contained runtime
   folder from the installed runtime, offline: Bare, `bridge.bundle` (the
@@ -21,6 +22,49 @@ Roadmap phase 1: a macOS app that carries its own QVAC runtime.
   (`macos/Runner/Bare.entitlements`).
 - The on-device chat backend says whether it runs a bundled or an installed
   runtime.
+- `QvacClient.textToSpeechStream`: streaming speech, the other direction of
+  `transcribeStream`. Text goes in as pieces (a chat model's deltas, with
+  `accumulateSentences`), audio comes back as `SpeechChunk`s: 16-bit mono
+  samples with their sample rate, and `bytes` as `s16le`. Cancelling stops
+  both directions at once, even while the worker waits for more text. Its
+  live test downloads `TTS_MULTILINGUAL_SUPERTONIC3_Q4_0` (85 MB) and only
+  runs with `QVAC_LIVE_DOWNLOAD=1`.
+
+- The SDK layer: `QvacClient` methods carry the JS SDK's names (`@qvac/sdk`
+  0.26.0) and return typed results: `completion` (a `CompletionRun`: the
+  event stream plus `result`, the JS `final`, a `CompletionFinal`),
+  `embed`/`embedBatch`, `transcribe`, `textToSpeech`, `translate`, `ocr`,
+  `diffusion`, `finetune`, `createVectorIndex`/`loadVectorIndex` (a
+  `VectorIndex` in the worker), `downloadAsset`, `getModelInfo`,
+  `modelRegistryList`/`modelRegistrySearch`/`modelRegistryGetModel` (as
+  `QvacModel`) and `cancel`. Long calls return a `QvacRun`: a stream that
+  starts the call when listened to, a `result`, and the `requestId`;
+  cancelling returns at once. There is no `rag` call in 0.26.0; retrieval is
+  embeddings plus the vector index, as in the SDK's own RAG examples.
+- Breaking: `embed` now takes one `text` and returns an `EmbedResult`, as in
+  the JS SDK; several texts go through `embedBatch`. `completion` still
+  streams events, so existing `await for` loops work unchanged.
+- `transcribeStream` is cancel-safe: stopping it while the worker waits for
+  audio returns at once (it hung before, an `async*` waiting for a frame).
+- `QvacSupport`: whether QVAC runs on this device (OS, version, CPU, memory),
+  how sure that is (measured, QVAC docs, untested, unsupported) and why, in
+  plain words; `checkFit` asks the worker whether models fit before a load.
+  `detectQvacDevice()` reads the device. The matrix is `docs/SUPPORT.md`.
+- `QvacServerClient.transcriptions` and `speech`, for `qvac serve`'s
+  `/v1/audio/transcriptions` and `/v1/audio/speech`.
+- Measured: QVAC's Intel macOS build runs under Rosetta 2 on Apple silicon,
+  on the GPU, at 125 tok/s with Qwen3 4B.
+- `qvac_flutter`: `connectQvac` runs QVAC on the device when `QvacSupport`
+  allows it and falls back to a QVAC server otherwise or when the worker
+  does not start; `startOnDevice` takes a `fallbackServer`.
+  `onDeviceStatus`/`onDeviceSupported` now come from `QvacSupport`.
+- `qvac_flutter` controllers for voice in (`QvacVoiceInController`), voice
+  out (`QvacVoiceOutController`) and search (`QvacSearchController`), each on
+  either route; a registry model that does not fit is refused before it
+  downloads. The example app has a tab per feature and a device page.
+- Examples, one per feature: `qvac_support`, `qvac_transcribe`, `qvac_speak`,
+  `qvac_translate`, `qvac_ocr`, `qvac_search`, `qvac_diffusion`,
+  `qvac_finetune`, `qvac_registry`.
 
 ## 0.1.0-dev.2 (2026-12-08)
 

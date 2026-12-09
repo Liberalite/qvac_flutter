@@ -3,6 +3,7 @@
 library;
 
 export 'qvac.dart';
+export 'src/io/device.dart';
 export 'src/io/runtime.dart';
 export 'src/io/server_process.dart';
 export 'src/io/worker.dart';

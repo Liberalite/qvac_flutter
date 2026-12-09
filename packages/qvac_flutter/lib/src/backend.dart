@@ -45,9 +45,16 @@ class ChatStats {
 /// Chat through a `qvac serve --openai` server: works on every platform,
 /// including the web, Android and iOS, with the model on the server's machine.
 class ServerChatBackend implements QvacChatBackend {
-  ServerChatBackend(Uri baseUrl, {String? apiKey}) : client = QvacServerClient(baseUrl, apiKey: apiKey);
+  ServerChatBackend(Uri baseUrl, {String? apiKey})
+    : client = QvacServerClient(baseUrl, apiKey: apiKey),
+      _closeClient = true;
+
+  /// Chat through an existing [client]; [closeClient] says whether [close]
+  /// also closes it.
+  ServerChatBackend.client(this.client, {bool closeClient = true}) : _closeClient = closeClient;
 
   final QvacServerClient client;
+  final bool _closeClient;
   String? _model;
 
   @override
@@ -92,14 +99,19 @@ class ServerChatBackend implements QvacChatBackend {
   }
 
   @override
-  Future<void> close() async => client.close();
+  Future<void> close() async {
+    if (_closeClient) client.close();
+  }
 }
 
 /// Chat through any [QvacClient] (the on-device worker on desktop).
 class ClientChatBackend implements QvacChatBackend {
-  ClientChatBackend(this.client, {required this.description});
+  /// [closeClient] says whether [close] also closes [client] (and so stops
+  /// the worker it talks to).
+  ClientChatBackend(this.client, {required this.description, this.closeClient = true});
 
   final QvacClient client;
+  final bool closeClient;
   String? _modelId;
 
   @override
@@ -140,5 +152,7 @@ class ClientChatBackend implements QvacChatBackend {
   }
 
   @override
-  Future<void> close() => client.close();
+  Future<void> close() async {
+    if (closeClient) await client.close();
+  }
 }

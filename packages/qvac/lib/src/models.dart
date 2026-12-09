@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 /// Canonical model types (engines) of the worker contract, from
 /// `contract/0.26.0/schema.json` `constants.ModelType`.
 abstract final class ModelType {
@@ -100,6 +102,39 @@ class ModelProgress {
 
   @override
   String toString() => 'ModelProgress(${percentage.toStringAsFixed(1)}%, $downloaded of $total bytes)';
+}
+
+/// One piece of speech from `QvacClient.textToSpeechStream`: signed 16-bit
+/// mono PCM at [sampleRate].
+class SpeechChunk {
+  const SpeechChunk({required this.samples, this.sampleRate, this.sentence, this.chunkIndex, this.isLast});
+
+  /// Signed 16-bit mono samples.
+  final Int16List samples;
+
+  /// Samples per second, as the engine reported it on this frame or an
+  /// earlier one; null only when the engine reported no rate at all.
+  final int? sampleRate;
+
+  /// The sentence this audio speaks, when the engine says.
+  final String? sentence;
+  final int? chunkIndex;
+
+  /// True on the last chunk of a run whose length was known up front.
+  final bool? isLast;
+
+  /// [samples] as little-endian bytes (`s16le`), the format a WAV file or
+  /// `transcribeStream` with `audioFormat: 's16le'` takes.
+  Uint8List get bytes {
+    final out = ByteData(samples.length * 2);
+    for (var i = 0; i < samples.length; i++) {
+      out.setInt16(i * 2, samples[i], Endian.little);
+    }
+    return out.buffer.asUint8List();
+  }
+
+  @override
+  String toString() => 'SpeechChunk(${samples.length} samples at ${sampleRate ?? '?'} Hz)';
 }
 
 /// The worker's answer to `assessModelFit`.

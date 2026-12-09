@@ -127,18 +127,25 @@ On macOS the example's build phase copies the folder into `Contents/Resources/qv
 
 `qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the only route for browsers, and today's route for Android and iOS. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
 
-## 5. The Flutter layer
+## 5. The SDK layer and the Flutter layer
+
+`QvacClient`'s methods carry the JS SDK's names (`completion`, `embed`, `transcribe`, `textToSpeech`, `translate`, `ocr`, `diffusion`, `finetune`, `createVectorIndex`, the registry calls, `cancel`) and are built on the generated `QvacApi`. A long call returns a [`QvacRun`](../packages/qvac/lib/src/run.dart): the stream of what arrives (events, tokens, audio, blocks, progress) and a `result` future, the Dart shape of the JS handles' stream-plus-promises. One implementation folds every call's frames, so starting, buffering, cancelling and errors behave the same for all of them; it is built on a `StreamController`, so a cancel returns at once even while the worker sends nothing.
 
 ```mermaid
 flowchart TB
-  UI["Your widgets"] --> CC["QvacChatController<br/>(ChangeNotifier: turns, streaming, stop, stats, errors)"]
-  CC --> IF["QvacChatBackend"]
-  IF --> CB["ClientChatBackend<br/>QvacClient over QvacWorker<br/>(macOS, Windows, Linux)"]
-  IF --> SB["ServerChatBackend<br/>QvacServerClient<br/>(every platform)"]
-  CB -. "conditional import:<br/>dart.library.io" .- STUB["on_device_stub.dart on the web<br/>(says why, never fakes it)"]
+  UI["Your widgets"] --> CTRL["Controllers: QvacChatController, QvacVoiceInController,<br/>QvacVoiceOutController, QvacSearchController"]
+  CTRL --> CONN["QvacConnection (one per app)"]
+  CONN --> OD["OnDeviceConnection<br/>QvacClient over QvacWorker"]
+  CONN --> SV["ServerConnection<br/>QvacServerClient (every platform)"]
+  SUP["QvacSupport.check(detectQvacDevice())<br/>OS, version, CPU, memory"] --> CQ["connectQvac(server: ...)"]
+  CQ -- "on device: measured or QVAC docs" --> OD
+  CQ -- "otherwise, or the worker fails" --> SV
+  FIT["QvacSupport.checkFit<br/>(the worker's assessModelFit)"] -. "before a registry model loads" .- OD
 ```
 
-`startOnDevice()` comes from a conditional import: on the web it throws `UNSUPPORTED_PLATFORM` with the reason, so a web build never pulls in `dart:io`. Stats in the UI say who measured them: the worker's own counters on device, or the app's clock over HTTP.
+[`connectQvac`](../packages/qvac_flutter/lib/src/on_device_io.dart) asks [`QvacSupport`](../packages/qvac/lib/src/support.dart) first and starts the worker only where QVAC is measured or documented to run ([SUPPORT.md](SUPPORT.md)); every other device, and any device whose worker fails to start, gets the QVAC server. Each controller switches on the sealed connection, so one controller serves both routes: on device it uses the worker's streaming calls, on a server the OpenAI routes (`/v1/audio/transcriptions`, `/v1/audio/speech`, `/v1/embeddings`). The controllers never close the connection; whoever made it does.
+
+`connectQvac` and `startOnDevice` come from a conditional import: on the web they go straight to the server, or throw `UNSUPPORTED_PLATFORM` with the reason, so a web build never pulls in `dart:io`. Stats in the UI say who measured them: the worker's own counters on device, or the app's clock over HTTP.
 
 ## 6. Error model
 
@@ -147,5 +154,8 @@ flowchart TB
 | No runtime installed | `QvacWorkerException(RUNTIME_NOT_FOUND)` listing every folder searched |
 | Bare cannot start, exits early, or misses the deadline | `QvacWorkerException(WORKER_SPAWN_FAILED / WORKER_EXITED / WORKER_TIMEOUT)` with the worker's last 200 output lines |
 | The worker reports an error envelope | `QvacException` with the worker's `name`, `code`, `message` and full details |
+| QVAC cannot run on this device and no server is set | `QvacException(UNSUPPORTED_PLATFORM)` whose message is `QvacSupport`'s reason |
+| A registry model does not fit (controllers) | the controller's `error` holds the worker's reason; nothing is downloaded (`MODEL_DOES_NOT_FIT`) |
+| A run is cancelled | its `result` fails with `CANCELLED`; controllers do not show it as an error |
 | The connection drops mid-call | `RpcException(CHANNEL_CLOSED / WORKER_CRASHED)`; every pending call fails at once |
 | A garbage or oversized frame | the session fails closed (`INVALID_MESSAGE`, `FRAME_TOO_LARGE`) |

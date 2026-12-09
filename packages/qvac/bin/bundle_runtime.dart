@@ -5,7 +5,7 @@
 //
 // It builds for the computer it runs on, as Flutter builds desktop apps:
 // darwin-arm64, darwin-x64, win32-x64, linux-x64 or linux-arm64. Default
-// folder: ~/.qvac_flutter/bundle/<host>. It holds no node_modules:
+// folder: ~/.qvac_sdk/bundle/<host>. It holds no node_modules:
 //
 //   bare                       the Bare CLI (bare.exe on Windows)
 //   bridge.bundle              the Dart bridge, packed with bare-tcp and bare-env
@@ -28,7 +28,7 @@ import 'package:qvac/io.dart';
 Future<void> main(List<String> args) async {
   final host = QvacRuntime.hostTriple();
   final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-  final out = Directory(args.isNotEmpty ? args.first : _join(home!, '.qvac_flutter/bundle/$host')).absolute;
+  final out = Directory(args.isNotEmpty ? args.first : _join(home!, '.qvac_sdk/bundle/$host')).absolute;
 
   // The installed runtime to build from, not a bundled one.
   final env = Map.of(Platform.environment)..remove('QVAC_RUNTIME_DIR');

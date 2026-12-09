@@ -1,0 +1,28 @@
+name: qvac_sdk_example
+description: Chat with a local QVAC model from Flutter, on desktop or through a QVAC server.
+publish_to: none
+version: 0.1.0
+
+environment:
+  sdk: ^3.11.0
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  qvac_sdk:
+    path: ..
+
+dev_dependencies:
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  # The integration test reads the desktop worker's exit code.
+  qvac:
+    path: ../../qvac
+
+flutter:
+  uses-material-design: true

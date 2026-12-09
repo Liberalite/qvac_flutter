@@ -1,4 +1,4 @@
-// Builds QVAC's iOS runtime for qvac_flutter's iOS build. Tether ships no
+// Builds QVAC's iOS runtime for qvac_sdk's iOS build. Tether ships no
 // iOS archive (its GitHub release has Android, JVM and Python ones), so this
 // builds the worker the way QVAC's own Expo plugin does, with the same
 // pinned tools: npm installs @qvac/sdk and Tether's iOS add-on packages, and
@@ -10,8 +10,8 @@
 //
 // profile: llm (the default: chat and embeddings) or aio (every capability),
 // with the plugins of Tether's Android archives of the same name.
-// folder: ~/.qvac_flutter/ios/<version> by default; the package lands in its
-// QvacWorker folder, where the qvac_flutter iOS plugin looks (or set
+// folder: ~/.qvac_sdk/ios/<version> by default; the package lands in its
+// QvacWorker folder, where the qvac_sdk iOS plugin looks (or set
 // QVAC_IOS_WORKER to another one). One profile per folder: run it again to
 // switch. Needs Node.js and npm. No model is downloaded.
 import 'dart:convert';
@@ -63,7 +63,7 @@ Future<void> main(List<String> args) async {
   if (plan == null) _fail('Unknown profile "$profile". Use one of: ${profiles.keys.join(', ')}.', 64);
   final home = Platform.environment['HOME'];
   if (!Platform.isMacOS || home == null) _fail('Building the iOS runtime needs a Mac: bare-stow signs its frameworks.');
-  final root = Directory(args.length > 1 ? args[1] : '$home/.qvac_flutter/ios/$supportedSdkVersion').absolute;
+  final root = Directory(args.length > 1 ? args[1] : '$home/.qvac_sdk/ios/$supportedSdkVersion').absolute;
   final npm = Directory('${root.path}/npm');
   final out = Directory('${root.path}/QvacWorker');
   final clock = Stopwatch()..start();
@@ -74,7 +74,7 @@ Future<void> main(List<String> args) async {
     stdout.writeln('Installing @qvac/sdk $supportedSdkVersion into ${npm.path}');
     File('${npm.path}/package.json').writeAsStringSync(
       jsonEncode({
-        'name': 'qvac-flutter-ios-runtime',
+        'name': 'qvac-sdk-ios-runtime',
         'private': true,
         'dependencies': {'@qvac/sdk': supportedSdkVersion},
       }),
@@ -179,7 +179,7 @@ $profileJson
     ..writeln(
       args.length > 1
           ? 'Build the app with QVAC_IOS_WORKER=${out.path} set, so the plugin finds it.'
-          : 'The qvac_flutter iOS plugin finds it there. If the app was built before, run flutter clean once.',
+          : 'The qvac_sdk iOS plugin finds it there. If the app was built before, run flutter clean once.',
     );
 }
 

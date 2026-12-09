@@ -1,5 +1,5 @@
 // Installs the QVAC worker runtime this package was built against, pinned to
-// exact versions, into ~/.qvac_flutter/runtime (or the folder you pass):
+// exact versions, into ~/.qvac_sdk/runtime (or the folder you pass):
 //
 //   dart run qvac:install_runtime [folder]
 //
@@ -17,11 +17,11 @@ Future<void> main(List<String> args) async {
   final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
   final target = args.isNotEmpty
       ? args.first
-      : '$home${Platform.pathSeparator}.qvac_flutter${Platform.pathSeparator}runtime';
+      : '$home${Platform.pathSeparator}.qvac_sdk${Platform.pathSeparator}runtime';
   final dir = Directory(target)..createSync(recursive: true);
   final manifest = File('${dir.path}${Platform.pathSeparator}package.json');
   if (!manifest.existsSync()) {
-    manifest.writeAsStringSync(jsonEncode({'name': 'qvac-flutter-runtime', 'private': true}));
+    manifest.writeAsStringSync(jsonEncode({'name': 'qvac-sdk-runtime', 'private': true}));
   }
 
   stdout.writeln('Installing into ${dir.path}:');

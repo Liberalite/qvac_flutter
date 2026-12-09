@@ -50,13 +50,13 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter analyze packages/qvac_flutter
+      - run: flutter analyze packages/qvac_sdk
       - run: flutter test
-        working-directory: packages/qvac_flutter
+        working-directory: packages/qvac_sdk
       - run: flutter test
-        working-directory: packages/qvac_flutter/example
+        working-directory: packages/qvac_sdk/example
       - run: flutter build web
-        working-directory: packages/qvac_flutter/example
+        working-directory: packages/qvac_sdk/example
 
   runtime:
     # Installs the pinned QVAC runtime from npm, makes the self-contained
@@ -144,7 +144,7 @@ jobs:
           dart run qvac:install_runtime "$RUNNER_TEMP/qvac-runtime"
           QVAC_SDK_DIR="$RUNNER_TEMP/qvac-runtime/node_modules/@qvac/sdk" dart run qvac:bundle_runtime "$RUNNER_TEMP/qvac-bundle"
       - name: The app starts the worker from the folder it carries
-        working-directory: packages/qvac_flutter/example
+        working-directory: packages/qvac_sdk/example
         env:
           QVAC_BUNDLE_DIR: ${{ runner.temp }}/qvac-bundle
         run: |

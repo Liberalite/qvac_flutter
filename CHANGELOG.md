@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Renamed to match Tether's own SDK names (owner decision, 2026-12-09): the
+Flutter package `qvac_flutter` is now `qvac_sdk` (`package:qvac_sdk/qvac_sdk.dart`),
+its plugin class `QvacSdkPlugin`, its channels `qvac_sdk/worker` and
+`qvac_sdk/ipc`, the example `qvac_sdk_example`, the runtime folder
+`~/.qvac_sdk`, and the repository github.com/Liberalite/qvac_sdk. The
+pure-Dart core stays `qvac`. The name `qvac_flutter` on pub.dev belongs to
+another unofficial project.
+
 Desktop runtime on Windows and Linux, and CI on every desktop (roadmap
 phase 1):
 
@@ -29,8 +37,7 @@ phase 1):
 - API docs build with no warnings: the generator escapes contract text
   such as `[0, 1]`, which dartdoc read as links.
 - Roadmap phase 5 prepared: package layout, versioning, and a 1.0
-  checklist. `qvac_flutter` is already taken on pub.dev by another
-  unofficial project, so 1.0 needs new names.
+  checklist.
 
 iOS on device (roadmap phase 3; built and run on the simulator, not yet on
 an iPhone):
@@ -42,7 +49,7 @@ an iPhone):
   every add-on as an xcframework and its generated harness, then runs QVAC's
   bundle check. bare-kit-swift 2.6.0 and bare-stow-host-swift 0.2.2 are held
   exactly.
-- The qvac_flutter plugin has an iOS side (Swift Package Manager): one Swift
+- The qvac_sdk plugin has an iOS side (Swift Package Manager): one Swift
   file starts the worker in the app, pipes its bytes to Dart on the same
   channels as Android, and refuses below iOS 17 and on the simulator unless
   the app opts in. Without the runtime the app still builds, and
@@ -119,8 +126,8 @@ fallback either). Breaking:
 Roadmap phase 2: QVAC on Android phones, inside the app. Built and tested
 against a scripted Kotlin side; not yet run on a phone.
 
-- `qvac_flutter` is now a Flutter plugin with an Android side
-  (`QvacFlutterPlugin`, one Kotlin file). It starts the worker from Tether's
+- `qvac_sdk` is now a Flutter plugin with an Android side
+  (`QvacSdkPlugin`, one Kotlin file). It starts the worker from Tether's
   own Android archive (`io.tether:qvac-sdk-android*`, SDK 0.26.0) through the
   harness bare-stow generated for it, and moves the worker's bare-rpc bytes to
   Dart over a binary `BasicMessageChannel`. Nothing else is in Kotlin: the
@@ -140,7 +147,7 @@ against a scripted Kotlin side; not yet run on a phone.
 - `dart run qvac:install_android_runtime [profile] [folder]` downloads one of
   QVAC's Android archives from its GitHub release (they are not on Maven
   Central), checks its SHA-256 and unpacks it into
-  `~/.qvac_flutter/android/0.26.0`. Apps pick the profile with
+  `~/.qvac_sdk/android/0.26.0`. Apps pick the profile with
   `qvacAndroidProfile` (default `llm`) in `android/gradle.properties`.
 - Apps keep minSdk 24: the plugin's manifest overrides the six libraries that
   declare 29. Bare Kit and bare-stow host are held at v0.2.10 and v0.2.3.
@@ -201,10 +208,10 @@ streaming speech.
   `/v1/audio/transcriptions` and `/v1/audio/speech`.
 - Measured: QVAC's Intel macOS build runs under Rosetta 2 on Apple silicon,
   on the GPU, at 125 tok/s with Qwen3 4B.
-- `qvac_flutter`: `connectQvac` runs QVAC on the device when `QvacSupport`
+- `qvac_sdk`: `connectQvac` runs QVAC on the device when `QvacSupport`
   allows it (since made on device only, above).
   `onDeviceStatus`/`onDeviceSupported` now come from `QvacSupport`.
-- `qvac_flutter` controllers for voice in (`QvacVoiceInController`), voice
+- `qvac_sdk` controllers for voice in (`QvacVoiceInController`), voice
   out (`QvacVoiceOutController`) and search (`QvacSearchController`), each on
   either route; a registry model that does not fit is refused before it
   downloads. The example app has a tab per feature and a device page.

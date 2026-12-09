@@ -84,7 +84,7 @@ class QvacRuntime {
   ///     process): `Contents/Resources/qvac` in a macOS app, `data/qvac`
   ///     beside a Windows or Linux app's executable;
   ///  4. a `node_modules/@qvac/sdk` in [searchFrom] or any parent folder;
-  ///  5. `~/.qvac_flutter/runtime/node_modules/@qvac/sdk`, which
+  ///  5. `~/.qvac_sdk/runtime/node_modules/@qvac/sdk`, which
   ///     `dart run qvac:install_runtime` writes.
   static QvacRuntime locate({String? searchFrom, Map<String, String>? environment, String? executable}) {
     final env = environment ?? Platform.environment;
@@ -130,7 +130,7 @@ class QvacRuntime {
       dir = parent;
     }
     final home = env['HOME'] ?? env['USERPROFILE'];
-    if (home != null) sdks.add(_join(home, '.qvac_flutter/runtime/node_modules/@qvac/sdk'));
+    if (home != null) sdks.add(_join(home, '.qvac_sdk/runtime/node_modules/@qvac/sdk'));
     for (final sdk in sdks) {
       final rt = _installedAt(sdk, env);
       if (rt != null) return rt;

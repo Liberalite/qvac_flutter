@@ -39,7 +39,7 @@ The native code stays small: start the worklet, move bytes, stop it. Types, stre
 - [x] `QvacWorker`: start the QVAC worker in Bare from Dart, with no Node.js or HTTP
 - [x] `QvacClient`: load, complete (streaming, cancel), embed, unload, heartbeat, plus raw access to all 54 methods
 - [x] `QvacServerClient` for `qvac serve --openai`, web-safe
-- [x] `qvac_flutter`: chat backends, `QvacChatController`, example app that builds for macOS and web
+- [x] `qvac_sdk`: chat backends, `QvacChatController`, example app that builds for macOS and web
 - [x] Pinned runtime installer, contract snapshot with checksums, live tests against the real worker
 
 ## Phase 1: desktop production (in progress)
@@ -62,9 +62,9 @@ Exit test: a signed macOS app and a Windows build download a model, chat, transc
 | Step | Status (2026-12-09) |
 |---|---|
 | Does the official AAR expose its IPC stream, or only its Kotlin client? | **It exposes it.** Each `io.tether:qvac-sdk-android*` archive carries the harness bare-stow generated for its worker, a public `start(context, …)` that returns the Bare Kit `Worklet` and a bare-stow `Ipc` (`data` flow, `write`, `terminate`, `wait`). So neither fallback was needed: no hand-made `qvac bundle sdk` worker, no raw JSON through the Kotlin client. The plugin calls that harness, the same start QVAC's own `AndroidBareKitTransport` uses. |
-| Start the worker with Bare Kit from a small Kotlin plugin | **Done.** `QvacFlutterPlugin` (one Kotlin file): start, stop, suspend, resume, and the exit report. It refuses below API 29, in a process that is not 64-bit ARM, on an emulator, and after a worker died uncleanly (as QVAC's transport does), before any QVAC or Bare Kit class loads. |
+| Start the worker with Bare Kit from a small Kotlin plugin | **Done.** `QvacSdkPlugin` (one Kotlin file): start, stop, suspend, resume, and the exit report. It refuses below API 29, in a process that is not 64-bit ARM, on an emulator, and after a worker died uncleanly (as QVAC's transport does), before any QVAC or Bare Kit class loads. |
 | Pipe the IPC bytes to Dart | **Done.** A `BasicMessageChannel` with the binary codec, both ways; one writer coroutine keeps Dart's frames in order. The bytes are the bare-rpc stream (bare-stow's control frames stay in Kotlin), so Dart's `RpcClient` and `RpcJsonTransport` run unchanged. `QvacAndroidWorker` is the Dart transport; `connectQvac` picks it on Android. Tested against a scripted Kotlin side with real bare-rpc frames. |
-| Getting the runtime | **Done.** The archives are not on Maven Central (404). `dart run qvac:install_android_runtime <profile>` downloads one from QVAC's GitHub release, checks its SHA-256 against the release's list and unpacks it into `~/.qvac_flutter/android/0.26.0` (13.0 s for `aio`). The app picks the profile with `qvacAndroidProfile` in `android/gradle.properties`; Bare Kit v0.2.10 and bare-stow host v0.2.3 are held exactly (the archive asks for `v0.2.+`). |
+| Getting the runtime | **Done.** The archives are not on Maven Central (404). `dart run qvac:install_android_runtime <profile>` downloads one from QVAC's GitHub release, checks its SHA-256 against the release's list and unpacks it into `~/.qvac_sdk/android/0.26.0` (13.0 s for `aio`). The app picks the profile with `qvacAndroidProfile` in `android/gradle.properties`; Bare Kit v0.2.10 and bare-stow host v0.2.3 are held exactly (the archive asks for `v0.2.+`). |
 | `abiFilters`, minSdk, model storage, background | **Done.** Bare Kit ships x86_64 and armeabi-v7a builds that cannot load QVAC's arm64-only add-ons (75.2 MB measured); the example excludes those two files instead of filtering every ABI, so 32-bit and x86_64 phones still install the app (and are told QVAC cannot run there). The app keeps minSdk 24: six libraries in the archive declare 29, and the plugin's manifest overrides them. Models live under the app's files folder (`.qvac`). The worker is suspended when the app is hidden (30 s linger) and resumed when shown. |
 | Device check | **Done.** `QvacSupport`: Android 10 (API 29) or later, arm64, a real phone is *documented* (on device); older phones, 32-bit, emulators and phones under 4 GB get `QvacNotSupportedException` with the reason; nothing switches to a server. |
 | Run on a phone | **Open.** No phone was connected (`adb devices` empty). The arm64 release APK builds (334.6 MB with every capability, 190.6 MB with chat and embeddings only) and carries the worker, its 54 add-ons and Bare Kit; nothing has run on Android yet. |
@@ -77,7 +77,7 @@ Exit test: a Pixel-class phone loads a 1B model and streams a chat from the same
 |---|---|
 | Does Tether ship an iOS archive, as it ships the Android ones? | **No.** The `sdk-v0.26.0` release has Android, JVM and Python archives only. So the worker is built the way QVAC's Expo plugin builds it, with the same pinned tools: `dart run qvac:install_ios_runtime <llm\|aio>` installs `@qvac/sdk` and Tether's iOS add-on packages from npm (`@qvac/fabric-ios` and four more), and bare-stow, the SDK's bundler, writes one Swift package: Bare Kit, the worker bundle, every add-on as an xcframework, and the harness bare-stow generates for it. Expo's plugin writes Bare Kit and the add-ons the same way (`ios/QvacBareKit`) and runs its JavaScript harness; this one asks bare-stow for the Swift harness instead. QVAC's own bundle check passes for every iPhone and simulator host (Bare 1.40.0). |
 | Embed bare-kit-swift on JavaScriptCore | **Done.** bare-kit-swift 2.6.0 with the `JavaScriptCore` trait, held exactly with bare-stow-host-swift 0.2.2: the newest releases before QVAC 0.26.0 shipped, as on Android. The built app links Apple's JavaScriptCore and carries no extra entitlement, so a free Apple account can sign it. |
-| Same byte pipe to Dart over a platform channel | **Done.** `QvacFlutterPlugin.swift` (one file): start, stop, suspend, resume and the exit report, on the same two channels as Android; one writer task keeps Dart's frames in order. `QvacMobileWorker` (was `QvacAndroidWorker`) is the one Dart transport for both phones; on iOS `__init_config` carries the runtime context QVAC's Expo client sends, so the worker applies its phone limits. Run on the iOS Simulator: the real worker started in the app in 530 to 612 ms, answered a heartbeat through the Swift pipe, and exited with code 0 (`example/integration_test`). |
+| Same byte pipe to Dart over a platform channel | **Done.** `QvacSdkPlugin.swift` (one file): start, stop, suspend, resume and the exit report, on the same two channels as Android; one writer task keeps Dart's frames in order. `QvacMobileWorker` (was `QvacAndroidWorker`) is the one Dart transport for both phones; on iOS `__init_config` carries the runtime context QVAC's Expo client sends, so the worker applies its phone limits. Run on the iOS Simulator: the real worker started in the app in 530 to 612 ms, answered a heartbeat through the Swift pipe, and exited with code 0 (`example/integration_test`). |
 | On device only on iOS 17 or later, real device, about 4 GB | **Done.** `QvacSupport`: iOS 17+ on a real iPhone or iPad is documented (on device); iOS 15 and 16 are not supported; the simulator is untested (QVAC's docs disagree on it), so it runs only when the app opts in; under 4 GB (in GB as devices are sold) is untested and under 2 GB not supported. The Swift side checks the version and the simulator again before Bare Kit starts. The app keeps Flutter's minimum, iOS 15. Models live in `Application Support/qvac`, kept out of iCloud and computer backups. |
 | Run on an iPhone | **Open.** The owner's iPhone 11 was not available to Xcode (Developer Mode off or not connected). The signed device build is 164.9 MB with every capability and 60.6 MB with chat and embeddings. |
 
@@ -96,11 +96,11 @@ Federated, so each platform's native code ships on its own schedule (a Bare Kit 
 | Package | Holds | Comes from |
 |---|---|---|
 | `qvac` (pure Dart) | wire codec, `QvacClient`, the generated API, the server client, the desktop worker host, the runtime tools | unchanged |
-| `qvac_flutter` (what apps depend on) | `connectQvac`, the controllers; endorses the packages below | today's `lib/`, without the channel code |
-| `qvac_flutter_platform_interface` | the byte pipe's contract: start, stop, suspend, resume, write, exit report | the channel half of `QvacMobileWorker` |
-| `qvac_flutter_android` | the Kotlin plugin and the Gradle wiring of Tether's archive | today's `android/` |
-| `qvac_flutter_ios` | the Swift package plugin | today's `ios/` |
-| `qvac_flutter_desktop` | macOS, Windows and Linux (`dartPluginClass`): the Bare process host | today's desktop branch of `connectQvac` |
+| `qvac_sdk` (what apps depend on) | `connectQvac`, the controllers; endorses the packages below | today's `lib/`, without the channel code |
+| `qvac_sdk_platform_interface` | the byte pipe's contract: start, stop, suspend, resume, write, exit report | the channel half of `QvacMobileWorker` |
+| `qvac_sdk_android` | the Kotlin plugin and the Gradle wiring of Tether's archive | today's `android/` |
+| `qvac_sdk_ios` | the Swift package plugin | today's `ios/` |
+| `qvac_sdk_desktop` | macOS, Windows and Linux (`dartPluginClass`): the Bare process host | today's desktop branch of `connectQvac` |
 
 Today each desktop app copies the runtime folder itself (the example: an Xcode build phase on macOS, CMake on Windows and Linux). Whether Dart's build hooks can ship that folder without those edits is open; check it during the split.
 
@@ -111,7 +111,7 @@ Today each desktop app copies the runtime folder itself (the example: an Xcode b
 - Every package in this repository releases together, with one version number.
 - README carries a compatibility table, one row per release:
 
-| qvac_flutter | QVAC SDK | Bare | `@qvac/fabric` | Bare Kit (Android) | bare-kit-swift (iOS) |
+| qvac_sdk | QVAC SDK | Bare | `@qvac/fabric` | Bare Kit (Android) | bare-kit-swift (iOS) |
 |---|---|---|---|---|---|
 | 0.1.0-dev.2 | 0.26.0 | 1.40.0 | 0.36.1 | v0.2.10 | 2.6.0 |
 
@@ -119,12 +119,12 @@ Today each desktop app copies the runtime folder itself (the example: an Xcode b
 
 | Item | State (2026-12-09) |
 |---|---|
-| Package names | **Blocks publishing.** `qvac_flutter` on pub.dev belongs to another unofficial project (github.com/SebastianKumor/qvac_flutter: 0.3.0, published 2026-11-03, with `qvac_flutter_whisper`). `qvac` is free, but it is Tether's product name, so an unofficial package under it can read as official. The names are the owner's call, before anything else here. |
+| Package names | **Decided** (owner, 2026-12-09): `qvac` for the pure-Dart core and `qvac_sdk` for the Flutter package, matching Tether's own SDK names; both were free on pub.dev on 2026-12-09. The repository becomes github.com/Liberalite/qvac_sdk (the owner renames it on GitHub). Both packages keep saying they are unofficial and not affiliated with Tether. `qvac_flutter` on pub.dev is another unofficial project (github.com/SebastianKumor/qvac_flutter: 0.3.0, published 2026-11-03, with `qvac_flutter_whisper`). |
 | API docs | **Done.** `dart doc --dry-run`: 0 warnings in both packages. The 5 in `qvac` came from contract text such as `[0, 1]` read as links; the generator now escapes it. |
 | An example per capability | **Done.** `packages/qvac/example`: chat, transcription, speech, translation, OCR, diffusion, fine-tuning, search, registry, device check, server chat; the Flutter example app: chat, voice in, voice out, search. |
 | CI | **Done.** Analyze, unit tests, the web build, contract checksums, the worker started on four desktop hosts, the example app on Linux and Windows. No model runs in CI yet: that waits for the owner's OK to download one (name, source, size). |
-| `publish_to: none`, path dependency, version | Both pubspecs say `publish_to: none`; `qvac_flutter` depends on `qvac` by path; the version is `0.1.0-dev.2`. All three change at release. |
-| Platforms on pub.dev | Unmeasured: the plugin declares Android and iOS only, so pub.dev may list only those. `qvac_flutter_desktop` declares the other three. |
+| `publish_to: none`, path dependency, version | Both pubspecs say `publish_to: none`; `qvac_sdk` depends on `qvac` by path; the version is `0.1.0-dev.2`. All three change at release. |
+| Platforms on pub.dev | Unmeasured: the plugin declares Android and iOS only, so pub.dev may list only those. `qvac_sdk_desktop` declares the other three. |
 | Pub points (pana), `dart pub publish --dry-run` | Not run: they need the final names. The local guard counts a dry run as a release, so the owner runs it. |
 | LICENSE, NOTICE | Apache-2.0, present. |
 | CHANGELOG | One Unreleased section; split per version at release. |

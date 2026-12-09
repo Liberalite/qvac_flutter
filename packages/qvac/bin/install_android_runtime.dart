@@ -1,8 +1,8 @@
-// Installs QVAC's Android runtime for qvac_flutter's Android build: Tether's
+// Installs QVAC's Android runtime for qvac_sdk's Android build: Tether's
 // Maven archive for one capability profile (the io.tether:qvac-sdk-android*
 // AAR with the worker, its native add-ons and the Kotlin modules they need),
 // downloaded from QVAC's GitHub release, checked against the release's
-// SHA-256, and unpacked into ~/.qvac_flutter/android/<version> (or [folder]):
+// SHA-256, and unpacked into ~/.qvac_sdk/android/<version> (or [folder]):
 //
 //   dart run qvac:install_android_runtime [profile] [folder]
 //
@@ -36,7 +36,7 @@ Future<void> main(List<String> args) async {
   }
   final sep = Platform.pathSeparator;
   final home = Platform.environment['HOME'] ?? Platform.environment['USERPROFILE'];
-  final target = Directory(args.length > 1 ? args[1] : '$home$sep.qvac_flutter${sep}android$sep$supportedSdkVersion')
+  final target = Directory(args.length > 1 ? args[1] : '$home$sep.qvac_sdk${sep}android$sep$supportedSdkVersion')
     ..createSync(recursive: true);
   final artifact = profile == 'aio' ? 'qvac-sdk-android' : 'qvac-sdk-android-$profile';
   final aar = File(

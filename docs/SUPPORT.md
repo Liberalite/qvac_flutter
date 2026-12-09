@@ -8,10 +8,10 @@ Checked 2026-12-09 with QVAC SDK 0.26.0 (`@qvac/fabric` 0.36.1) and Bare 1.40.0,
 
 | Mark | Meaning | What `connectQvac` does |
 |---|---|---|
-| **measured** | qvac_flutter ran QVAC there and measured it | starts the worker on the device |
-| **QVAC docs** | QVAC's own docs list it; qvac_flutter has not run there | starts the worker on the device |
+| **measured** | qvac_sdk ran QVAC there and measured it | starts the worker on the device |
+| **QVAC docs** | QVAC's own docs list it; qvac_sdk has not run there | starts the worker on the device |
 | **untested** | neither: it may work | throws `QvacNotSupportedException`, unless the app passes `allowUntested: true` |
-| **not supported** | below QVAC's minimum, no engine build exists, or qvac_flutter cannot start the worker there yet | throws `QvacNotSupportedException` with the reason |
+| **not supported** | below QVAC's minimum, no engine build exists, or qvac_sdk cannot start the worker there yet | throws `QvacNotSupportedException` with the reason |
 
 The app itself keeps Flutter's minimums: Android 7 (API 24), iOS 15, macOS 12. Every device Flutter runs on installs the app; where QVAC cannot run, the app shows the reason and keeps working for everything else.
 
@@ -48,7 +48,7 @@ Memory: QVAC's docs say 2 GB minimum, 4 GB recommended. Memory is counted in GB 
 
 ## CI
 
-Every pull request installs the pinned runtime on four desktop hosts, makes the runtime folder from it, and starts the worker from each: heartbeat, system resources, capabilities, then `close()`. No model is downloaded or loaded, so these numbers say nothing about speed. On Linux and Windows the example app also starts the worker from the folder it carries (`data/qvac`), with no other runtime where it looks. Measured on 2026-12-09, [run 48274614630](https://github.com/Liberalite/qvac_flutter/actions/runs/48274614630):
+Every pull request installs the pinned runtime on four desktop hosts, makes the runtime folder from it, and starts the worker from each: heartbeat, system resources, capabilities, then `close()`. No model is downloaded or loaded, so these numbers say nothing about speed. On Linux and Windows the example app also starts the worker from the folder it carries (`data/qvac`), with no other runtime where it looks. Measured on 2026-12-09, [run 48274614630](https://github.com/Liberalite/qvac_sdk/actions/runs/48274614630):
 
 | Host | Runner image | CPU, memory | Runtime folder | Worker start: installed, folder | In the example app |
 |---|---|---|---|---|---|
@@ -77,14 +77,14 @@ So an x64-only macOS app on Apple silicon can run QVAC on the GPU. A real Intel 
 Reproduce:
 
 ```bash
-mkdir -p ~/.qvac_flutter/runtime-darwin-x64 && cd ~/.qvac_flutter/runtime-darwin-x64
+mkdir -p ~/.qvac_sdk/runtime-darwin-x64 && cd ~/.qvac_sdk/runtime-darwin-x64
 echo '{"private":true}' > package.json
 npm install --cpu x64 --os darwin --save-exact --ignore-scripts @qvac/sdk@0.26.0 bare-runtime@1.40.0 bare-tcp@2.6.1 bare-env@3.0.1
 chmod +x node_modules/bare-runtime-darwin-x64/bin/bare
 ```
 
 ```bash
-cd packages/qvac && QVAC_SDK_DIR=~/.qvac_flutter/runtime-darwin-x64/node_modules/@qvac/sdk QVAC_BARE_PATH=~/.qvac_flutter/runtime-darwin-x64/node_modules/bare-runtime-darwin-x64/bin/bare dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf "In three bullet points: why run AI on-device?"
+cd packages/qvac && QVAC_SDK_DIR=~/.qvac_sdk/runtime-darwin-x64/node_modules/@qvac/sdk QVAC_BARE_PATH=~/.qvac_sdk/runtime-darwin-x64/node_modules/bare-runtime-darwin-x64/bin/bare dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf "In three bullet points: why run AI on-device?"
 ```
 
 ## Android
@@ -143,7 +143,7 @@ Set up a Mac once (needs Node.js; Xcode fetches Bare Kit on the first build):
 cd packages/qvac && dart run qvac:install_ios_runtime llm
 ```
 
-That writes the `QvacWorker` Swift package to `~/.qvac_flutter/ios/0.26.0`, where the plugin's `Package.swift` finds it; `QVAC_IOS_WORKER` points at another one. One profile per folder: run it again with `aio` to switch, then `flutter clean`. The plugin needs Flutter's Swift Package Manager support (on by default); there is no CocoaPods spec, because Bare Kit ships as a Swift package. An app built without the runtime still builds and runs, and `connectQvac` says the runtime is missing (`RUNTIME_NOT_FOUND`).
+That writes the `QvacWorker` Swift package to `~/.qvac_sdk/ios/0.26.0`, where the plugin's `Package.swift` finds it; `QVAC_IOS_WORKER` points at another one. One profile per folder: run it again with `aio` to switch, then `flutter clean`. The plugin needs Flutter's Swift Package Manager support (on by default); there is no CocoaPods spec, because Bare Kit ships as a Swift package. An app built without the runtime still builds and runs, and `connectQvac` says the runtime is missing (`RUNTIME_NOT_FOUND`).
 
 Models live in `Library/Application Support/qvac/.qvac`, kept across launches and excluded from iCloud and computer backups. The worker is suspended when the app is hidden (30 s linger) and resumed when shown.
 

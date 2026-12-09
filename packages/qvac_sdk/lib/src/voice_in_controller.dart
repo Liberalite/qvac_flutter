@@ -80,6 +80,7 @@ class QvacVoiceInController extends QvacFeatureController {
 
   /// Stops listening. On device the worker stops at once; through a server
   /// the audio gathered so far is dropped.
+  @override
   Future<void> stop() async {
     final sub = _sub;
     _sub = null;

@@ -33,7 +33,8 @@ flutter:
   plugin:
     platforms:
       # Android and iOS run the QVAC worker in the app on Bare Kit. macOS,
-      # Windows and Linux start it in a Bare process from Dart: no native code.
+      # Windows and Linux start it in a Bare process from Dart. macOS and iOS
+      # also carry the file picker (QvacFilePicker).
       android:
         package: io.github.liberalite.qvac_sdk
         pluginClass: QvacSdkPlugin
@@ -41,7 +42,9 @@ flutter:
       # ships as a Swift package.
       ios:
         pluginClass: QvacSdkPlugin
+      # Swift Package Manager (macos/qvac_sdk/Package.swift).
       macos:
+        pluginClass: QvacSdkPlugin
         dartPluginClass: QvacSdkDesktop
       windows:
         dartPluginClass: QvacSdkDesktop

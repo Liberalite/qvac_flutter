@@ -3,8 +3,9 @@
 //
 //   dart run qvac:bundle_runtime [folder]
 //
-// Default folder: ~/.qvac_flutter/bundle/<host>, for example darwin-arm64.
-// It holds no node_modules:
+// It builds for the computer it runs on, as Flutter builds desktop apps:
+// darwin-arm64, darwin-x64, win32-x64, linux-x64 or linux-arm64. Default
+// folder: ~/.qvac_flutter/bundle/<host>. It holds no node_modules:
 //
 //   bare                       the Bare CLI (bare.exe on Windows)
 //   bridge.bundle              the Dart bridge, packed with bare-tcp and bare-env
@@ -14,9 +15,11 @@
 //                              from here too
 //   worker/package.json        the SDK version the worker was built from
 //
-// Start a worker from it with QvacRuntime.bundled(folder), or set
-// QVAC_RUNTIME_DIR. Needs Node.js on PATH to run the bundlers; downloads
-// nothing.
+// An app carries it as Contents/Resources/qvac on macOS and as data/qvac
+// beside its executable on Windows and Linux, where QvacRuntime.locate()
+// finds it (the example's build copies it there). Start a worker from any
+// other folder with QvacRuntime.bundled(folder), or set QVAC_RUNTIME_DIR.
+// Needs Node.js on PATH to run the bundlers; downloads nothing.
 import 'dart:convert';
 import 'dart:io';
 
@@ -90,7 +93,10 @@ Future<void> main(List<String> args) async {
     ..writeln('  Bare ${version.stdout.toString().trim()}, @qvac/sdk ${QvacRuntime.bundled(out.path).sdkVersion}')
     ..writeln('  ${summary['plugins']} plugins, ${summary['addons']} native add-ons, ${(bytes / 1e6).toStringAsFixed(1)} MB')
     ..writeln('  the bridge loads ${(summary['bridgeAddons'] as List).length} of them: ${(summary['bridgeAddons'] as List).join(', ')}')
-    ..writeln('Use it with QvacRuntime.bundled(...) or QVAC_RUNTIME_DIR=${out.path}');
+    ..writeln(
+      'An app carries it as ${Platform.isMacOS ? 'Contents/Resources/qvac' : 'data/qvac beside its executable'}; '
+      'elsewhere use QvacRuntime.bundled(...) or QVAC_RUNTIME_DIR=${out.path}',
+    );
 }
 
 /// A folder this tool wrote before.

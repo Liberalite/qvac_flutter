@@ -126,3 +126,30 @@ if(NOT CMAKE_BUILD_TYPE MATCHES "Debug")
   install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
     COMPONENT Runtime)
 endif()
+
+# The QVAC runtime the app carries, as data/qvac beside the executable, where
+# QvacRuntime.locate() finds it: the shipped app needs nothing installed. Make
+# the folder once with:
+#
+#   cd packages/qvac && dart run qvac:bundle_runtime
+#
+# QVAC_BUNDLE_DIR points at another folder.
+if(FLUTTER_TARGET_PLATFORM STREQUAL "linux-arm64")
+  set(QVAC_HOST "linux-arm64")
+else()
+  set(QVAC_HOST "linux-x64")
+endif()
+if(DEFINED ENV{QVAC_BUNDLE_DIR})
+  set(QVAC_BUNDLE_DIR "$ENV{QVAC_BUNDLE_DIR}")
+else()
+  set(QVAC_BUNDLE_DIR "$ENV{HOME}/.qvac_flutter/bundle/${QVAC_HOST}")
+endif()
+if(EXISTS "${QVAC_BUNDLE_DIR}/bare" AND EXISTS "${QVAC_BUNDLE_DIR}/bridge.bundle"
+    AND EXISTS "${QVAC_BUNDLE_DIR}/worker/index.bundle")
+  # USE_SOURCE_PERMISSIONS keeps Bare executable.
+  install(DIRECTORY "${QVAC_BUNDLE_DIR}/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/qvac"
+    USE_SOURCE_PERMISSIONS COMPONENT Runtime)
+else()
+  message(WARNING "No QVAC runtime folder at ${QVAC_BUNDLE_DIR}: on-device AI will need an installed runtime. "
+    "Make one with: cd packages/qvac && dart run qvac:bundle_runtime")
+endif()

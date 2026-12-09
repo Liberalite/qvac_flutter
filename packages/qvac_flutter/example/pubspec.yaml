@@ -20,6 +20,9 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  # The integration test reads the desktop worker's exit code.
+  qvac:
+    path: ../../qvac
 
 flutter:
   uses-material-design: true

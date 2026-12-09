@@ -61,6 +61,21 @@ void main() {
     expect(rt.bridgeBundle, startsWith(File('$app/Resources/qvac').path));
   });
 
+  test('a Windows or Linux Flutter app finds the folder it carries in data/qvac', () {
+    final sep = Platform.pathSeparator;
+    final app = '${tmp.path}${sep}bundle';
+    final exe = '$app${sep}demo${Platform.isWindows ? '.exe' : ''}';
+    final carried = '$app${sep}data${sep}qvac';
+    expect(QvacRuntime.appBundledDir(exe), isNull, reason: 'not a Flutter app: no data/flutter_assets');
+
+    Directory('$app${sep}data${sep}flutter_assets').createSync(recursive: true);
+    expect(QvacRuntime.appBundledDir(exe), carried);
+
+    bundleAt(carried);
+    final rt = QvacRuntime.locate(environment: const {}, searchFrom: tmp.path, executable: exe);
+    expect(rt.bridgeBundle, startsWith(carried));
+  });
+
   test('with nothing installed, the error names every place it looked', () {
     expect(
       () => QvacRuntime.locate(environment: const {}, searchFrom: tmp.path, executable: '${tmp.path}/bin/dart'),

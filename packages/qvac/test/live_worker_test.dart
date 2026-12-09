@@ -1,11 +1,12 @@
-// End-to-end against a real QVAC worker. Skipped unless QVAC_LIVE_MODEL names
-// a local GGUF chat model and a runtime is installed (`dart run
-// qvac:install_runtime` or QVAC_SDK_DIR):
+// End-to-end against a real QVAC worker. Needs an installed runtime (`dart run
+// qvac:install_runtime` or QVAC_SDK_DIR). The first two tests load no model;
+// the rest are skipped unless QVAC_LIVE_MODEL names a local GGUF chat model:
 //
 //   QVAC_LIVE_MODEL=/path/model.gguf dart test -t live
 //
 // QVAC_LIVE_BUNDLE=<folder from `dart run qvac:bundle_runtime`> also runs the
-// worker from that self-contained folder.
+// worker from that self-contained folder. CI runs the no-model tests on
+// macOS, Windows and Linux.
 @Tags(['live'])
 library;
 
@@ -17,6 +18,46 @@ import 'package:test/test.dart';
 void main() {
   final model = Platform.environment['QVAC_LIVE_MODEL'];
   final bundle = Platform.environment['QVAC_LIVE_BUNDLE'];
+
+  /// Starts a worker, asks it for a heartbeat and what it sees, and stops it.
+  Future<void> answersWithNoModel(QvacRuntime runtime) async {
+    final clock = Stopwatch()..start();
+    final worker = await QvacWorker.start(runtime: runtime);
+    final started = clock.elapsedMilliseconds;
+    final client = QvacClient(worker);
+    addTearDown(client.close);
+    expect(await client.heartbeat(), isA<num>());
+    final resources = await client.api.getSystemResources();
+    final capabilities = await client.api.getRuntimeCapabilities();
+    await client.close();
+    print(
+      '${QvacRuntime.hostTriple()}: ${worker.runtime} started in $started ms, '
+      'QVAC ${worker.runtime.sdkVersion}, exit code ${worker.exitCode}\n'
+      '  system resources: $resources\n  runtime capabilities: $capabilities',
+    );
+    expect(worker.exitCode, 0, reason: 'the Bare process exits cleanly after close()');
+  }
+
+  test(
+    'the installed runtime starts a worker that answers, with no model',
+    () => answersWithNoModel(QvacRuntime.locate()),
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
+
+  test(
+    'a bundled runtime folder, with no JavaScript on disk, starts a worker that answers, with no model',
+    () async {
+      final scripts = Directory(
+        bundle!,
+      ).listSync(recursive: true).where((f) => RegExp(r'\.(m|c)?js$').hasMatch(f.path)).toList();
+      expect(scripts, isEmpty, reason: 'the folder carries bundles and native add-ons only');
+      final runtime = QvacRuntime.bundled(bundle);
+      expect(runtime.missingFiles, isEmpty);
+      await answersWithNoModel(runtime);
+    },
+    skip: bundle == null ? 'set QVAC_LIVE_BUNDLE to a folder made by dart run qvac:bundle_runtime' : false,
+    timeout: const Timeout(Duration(minutes: 2)),
+  );
 
   test(
     'a bundled runtime folder, with no JavaScript on disk, starts a worker and chats',

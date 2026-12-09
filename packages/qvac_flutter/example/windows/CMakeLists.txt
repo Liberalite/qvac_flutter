@@ -106,3 +106,31 @@ install(DIRECTORY "${PROJECT_BUILD_DIR}/${FLUTTER_ASSET_DIR_NAME}"
 install(FILES "${AOT_LIBRARY}" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}"
   CONFIGURATIONS Profile;Release
   COMPONENT Runtime)
+
+# The QVAC runtime the app carries, as data\qvac beside the executable, where
+# QvacRuntime.locate() finds it: the shipped app needs nothing installed. Make
+# the folder once with:
+#
+#   cd packages/qvac && dart run qvac:bundle_runtime
+#
+# QVAC_BUNDLE_DIR points at another folder. QVAC has no Windows ARM build.
+if(DEFINED ENV{QVAC_BUNDLE_DIR})
+  set(QVAC_BUNDLE_DIR "$ENV{QVAC_BUNDLE_DIR}")
+elseif(DEFINED ENV{HOME})
+  set(QVAC_BUNDLE_DIR "$ENV{HOME}/.qvac_flutter/bundle/win32-x64")
+else()
+  set(QVAC_BUNDLE_DIR "$ENV{USERPROFILE}/.qvac_flutter/bundle/win32-x64")
+endif()
+file(TO_CMAKE_PATH "${QVAC_BUNDLE_DIR}" QVAC_BUNDLE_DIR)
+if(FLUTTER_TARGET_PLATFORM STREQUAL "windows-x64" AND EXISTS "${QVAC_BUNDLE_DIR}/bare.exe"
+    AND EXISTS "${QVAC_BUNDLE_DIR}/bridge.bundle" AND EXISTS "${QVAC_BUNDLE_DIR}/worker/index.bundle")
+  # A fresh copy each build, so no add-on of an older runtime stays behind.
+  install(CODE "
+    file(REMOVE_RECURSE \"${INSTALL_BUNDLE_DATA_DIR}/qvac\")
+    " COMPONENT Runtime)
+  install(DIRECTORY "${QVAC_BUNDLE_DIR}/" DESTINATION "${INSTALL_BUNDLE_DATA_DIR}/qvac"
+    COMPONENT Runtime)
+else()
+  message(WARNING "No QVAC runtime folder for ${FLUTTER_TARGET_PLATFORM} at ${QVAC_BUNDLE_DIR}: "
+    "on-device AI will need an installed runtime. Make one with: cd packages/qvac && dart run qvac:bundle_runtime")
+endif()

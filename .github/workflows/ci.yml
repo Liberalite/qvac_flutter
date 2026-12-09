@@ -1,7 +1,9 @@
 name: ci
 
-# Linux only on pushes and pull requests, to keep Actions minutes low.
-# Run the macOS and Windows matrix by hand from the Actions tab.
+# The Dart unit tests run on Linux only on pushes and pull requests; run them
+# on macOS and Windows by hand from the Actions tab. The runtime and app jobs
+# start the real QVAC worker on every desktop, with no model downloaded or
+# loaded.
 on:
   push:
     branches: [main]
@@ -55,6 +57,101 @@ jobs:
         working-directory: packages/qvac_flutter/example
       - run: flutter build web
         working-directory: packages/qvac_flutter/example
+
+  runtime:
+    # Installs the pinned QVAC runtime from npm, makes the self-contained
+    # runtime folder from it, and starts the worker from each: heartbeat,
+    # system resources, capabilities, clean exit. No model.
+    name: runtime (${{ matrix.host }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, host: linux-x64 }
+          - { os: ubuntu-24.04-arm, host: linux-arm64 }
+          - { os: windows-latest, host: win32-x64 }
+          - { os: macos-latest, host: darwin-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Where the runtime and its folder go
+        run: |
+          echo "QVAC_SDK_DIR=$RUNNER_TEMP/qvac-runtime/node_modules/@qvac/sdk" >> "$GITHUB_ENV"
+          echo "QVAC_LIVE_BUNDLE=$RUNNER_TEMP/qvac-bundle" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: matrix.host != 'linux-arm64'
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - name: Flutter from git (no release archive for Linux arm64 hosts)
+        if: matrix.host == 'linux-arm64'
+        run: |
+          git clone --depth 1 --branch 3.47.9 https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter pub get
+      - name: Install the pinned runtime
+        working-directory: packages/qvac
+        run: dart run qvac:install_runtime "$RUNNER_TEMP/qvac-runtime"
+      - name: Make the runtime folder
+        working-directory: packages/qvac
+        run: dart run qvac:bundle_runtime "$QVAC_LIVE_BUNDLE"
+      - name: Start the worker from both, with no model
+        working-directory: packages/qvac
+        run: dart test -t live test/live_worker_test.dart -r expanded
+      - name: What QvacSupport says about this machine
+        working-directory: packages/qvac
+        run: dart run example/qvac_support.dart
+
+  app:
+    # The example app carries the runtime folder as data/qvac and starts the
+    # worker from it, with nothing else installed where the app looks: the
+    # shipped-app path on Linux and Windows. No model.
+    name: app (${{ matrix.host }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, host: linux-x64, device: linux }
+          - { os: windows-latest, host: win32-x64, device: windows }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: 3.47.9
+          channel: stable
+          cache: true
+      - name: Linux desktop build tools
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y ninja-build libgtk-3-dev xvfb
+      - run: flutter pub get
+      - name: Make the runtime folder, outside every place the app looks
+        working-directory: packages/qvac
+        run: |
+          dart run qvac:install_runtime "$RUNNER_TEMP/qvac-runtime"
+          QVAC_SDK_DIR="$RUNNER_TEMP/qvac-runtime/node_modules/@qvac/sdk" dart run qvac:bundle_runtime "$RUNNER_TEMP/qvac-bundle"
+      - name: The app starts the worker from the folder it carries
+        working-directory: packages/qvac_flutter/example
+        env:
+          QVAC_BUNDLE_DIR: ${{ runner.temp }}/qvac-bundle
+        run: |
+          run="flutter test integration_test -d ${{ matrix.device }}"
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a $run"; fi
+          $run 2>&1 | tee "$RUNNER_TEMP/app.log"
+          grep -q 'bundled runtime' "$RUNNER_TEMP/app.log"
 
   contract:
     runs-on: ubuntu-latest

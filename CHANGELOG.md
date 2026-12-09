@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+Roadmap phase 2: QVAC on Android phones, inside the app. Built and tested
+against a scripted Kotlin side; not yet run on a phone.
+
+- `qvac_flutter` is now a Flutter plugin with an Android side
+  (`QvacFlutterPlugin`, one Kotlin file). It starts the worker from Tether's
+  own Android archive (`io.tether:qvac-sdk-android*`, SDK 0.26.0) through the
+  harness bare-stow generated for it, and moves the worker's bare-rpc bytes to
+  Dart over a binary `BasicMessageChannel`. Nothing else is in Kotlin: the
+  same Dart `RpcClient` and contract code run as on desktop.
+- `QvacAndroidWorker`: the Dart transport for it, with `suspend` / `resume`
+  (done for you when the app is hidden and shown), `lost`, `exitCode` and the
+  phone's `runtime` (profile, capabilities, files folder). `connectQvac`
+  picks it on Android.
+- The plugin refuses to start a worker below Android 10 (API 29), in a
+  process that is not 64-bit ARM, on an emulator, or after a worker died
+  before its cleanup (`UNSUPPORTED_DEVICE`, `WORKER_UNCLEAN`), before any
+  QVAC class loads; `connectQvac` then uses the QVAC server with that reason.
+- `QvacSupport`: Android 10+ on an arm64 phone is now documented (on device);
+  older phones, 32-bit, x86_64, emulators and phones under 4 GB still go to
+  the server.
+- `dart run qvac:install_android_runtime [profile] [folder]` downloads one of
+  QVAC's Android archives from its GitHub release (they are not on Maven
+  Central), checks its SHA-256 and unpacks it into
+  `~/.qvac_flutter/android/0.26.0`. Apps pick the profile with
+  `qvacAndroidProfile` (default `llm`) in `android/gradle.properties`.
+- Apps keep minSdk 24: the plugin's manifest overrides the six libraries that
+  declare 29. Bare Kit and bare-stow host are held at v0.2.10 and v0.2.3.
+- The example uses the `aio` profile, asks for `INTERNET` in release builds,
+  and drops Bare Kit's x86_64 and armeabi-v7a builds (75.2 MB that cannot run
+  QVAC) while keeping Flutter's, so every phone installs it.
+- `package:qvac` now depends on `crypto` 3.0.8 (the installer's checksum).
+
 Roadmap phase 1: a macOS app that carries its own QVAC runtime, and
 streaming speech.
 

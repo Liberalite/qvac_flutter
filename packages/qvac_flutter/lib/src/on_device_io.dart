@@ -1,5 +1,6 @@
 import 'package:qvac/io.dart';
 
+import 'android_worker.dart';
 import 'backend.dart';
 import 'connection.dart';
 
@@ -29,9 +30,20 @@ Future<QvacConnection> connectQvac({
   void Function(String line)? onOutput,
   QvacDevice? device,
 }) async {
-  final support = QvacSupport.check(device ?? currentDevice);
+  final here = device ?? currentDevice;
+  final support = QvacSupport.check(here);
   if (support.allows(allowUntested: allowUntested)) {
     try {
+      if (here.os == QvacOs.android) {
+        // Inside the app on Bare Kit; the worker's output goes to logcat.
+        final worker = await QvacAndroidWorker.start(appName: 'qvac_flutter');
+        return OnDeviceConnection(
+          QvacClient(worker),
+          support: support,
+          description:
+              'On this device: QVAC ${worker.runtime.sdkVersion} worker, Android ${worker.runtime.profileName} runtime',
+        );
+      }
       final worker = await QvacWorker.start(onOutput: onOutput, appName: 'qvac_flutter');
       final from = worker.runtime.bridgeBundle != null ? 'bundled runtime' : 'installed runtime';
       return OnDeviceConnection(

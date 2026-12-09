@@ -17,7 +17,7 @@ On desktop the app talks to the QVAC worker directly, with no Node.js and no HTT
 | macOS, x64 app under Rosetta 2 | **Works**, on the GPU: 125 tok/s, measured here | Works |
 | Intel Mac | Untested: QVAC documents Apple silicon only ([SUPPORT.md](docs/SUPPORT.md#intel-macs)) | Works |
 | Linux, Windows | Same code path as macOS. Not yet run on those systems. | Same code as macOS. |
-| Android | Planned: Bare Kit behind a byte pipe ([roadmap](docs/ROADMAP.md#phase-2-android)) | Works (HTTP) |
+| Android 10+, arm64 phone | **Built, not yet run on a phone:** the worker runs in the app on Bare Kit behind a byte pipe; the arm64 APK builds and carries it ([SUPPORT.md](docs/SUPPORT.md#android)). Older, 32-bit phones and emulators use the server. | Works (HTTP) |
 | iOS | Planned: bare-kit-swift behind the same pipe ([roadmap](docs/ROADMAP.md#phase-3-ios)) | Works (HTTP) |
 | Web | Not possible: a browser has no Bare runtime | Works (HTTP); the example builds for web |
 
@@ -179,7 +179,7 @@ dart pub get
 ## Roadmap
 
 1. **Desktop production (in progress):** done: typed Dart generated from the contract, registry models with download progress, the fit check, duplex streams with live transcription, and a signed, sandboxed macOS app that carries Bare and the bundled worker. Left: speech output helpers, the Windows and Linux app folders, CI on three systems.
-2. **Android:** Bare Kit runs the worker; Kotlin only pipes bytes, so the same Dart `bare-rpc` client runs on every platform.
+2. **Android (built, waiting for a phone):** Bare Kit runs Tether's own Android worker; Kotlin only pipes bytes, so the same Dart `bare-rpc` client runs on every platform. Left: the run on a phone.
 3. **iOS:** bare-kit-swift behind the same byte pipe.
 4. **Web:** server route today; an in-browser WebGPU engine is a research question for the QVAC team.
 

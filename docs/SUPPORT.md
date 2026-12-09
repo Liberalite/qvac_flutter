@@ -33,8 +33,11 @@ The app itself keeps Flutter's minimums: Android 7 (API 24), iOS 15, macOS 12. E
 | Linux | Ubuntu 20.04 | x64, arm64 | server only | QVAC docs minimum is Ubuntu 22 |
 | Linux | other distributions | x64, arm64 | untested | QVAC documents Ubuntu only |
 | Linux | any | 32-bit ARM, others | server only | measured: `@qvac/fabric` 0.36.1 ships linux-x64 and linux-arm64 only |
-| Android | 10+ (API 29+) | arm64, real phone | server only, for now | QVAC docs support it; qvac_flutter's on-device route is [roadmap phase 2](ROADMAP.md#phase-2-android) |
-| Android | 7 to 9 (API 24 to 28), or 32-bit, or an emulator | any | server only | QVAC docs: Android 10+, arm64, physical devices only |
+| Android | 10+ (API 29+) | arm64, real phone, 4 GB or more | **on device** | QVAC docs (Android 10+, arm64, physical devices); the worker runs in the app on Bare Kit ([Android](#android)); not yet run on a phone |
+| Android | 7 to 9 (API 24 to 28) | any | server only | QVAC docs: Android 10+; the app installs and runs, the plugin refuses the worker |
+| Android | any | 32-bit ARM, or x86_64 | server only | QVAC's add-ons are arm64-v8a only (read from the archive) |
+| Android | any | an emulator | server only | QVAC docs: physical devices only |
+| Android | 10+, arm64, under 4 GB | real phone | untested | QVAC recommends 4 GB |
 | iOS | 17+ | arm64 | server only, for now | QVAC docs support it; qvac_flutter's on-device route is [roadmap phase 3](ROADMAP.md#phase-3-ios) |
 | iOS | 15, 16 | arm64 | server only | QVAC docs: iOS 17+ |
 | Web | any browser | any | server only | a browser has no Bare runtime |
@@ -69,6 +72,38 @@ chmod +x node_modules/bare-runtime-darwin-x64/bin/bare
 cd packages/qvac && QVAC_SDK_DIR=~/.qvac_flutter/runtime-darwin-x64/node_modules/@qvac/sdk QVAC_BARE_PATH=~/.qvac_flutter/runtime-darwin-x64/node_modules/bare-runtime-darwin-x64/bin/bare dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf "In three bullet points: why run AI on-device?"
 ```
 
+## Android
+
+The app keeps Flutter's minimum, Android 7 (API 24), so every phone installs it. The QVAC worker starts only where all of these hold, checked twice: by `QvacSupport` in Dart, then by the plugin in Kotlin from `Build` before any QVAC or Bare Kit class loads:
+
+| Check | Fails on | What the app does |
+|---|---|---|
+| API 29 (Android 10) or later | Android 7 to 9 | QVAC server |
+| a 64-bit ARM process (`Process.is64Bit()`, `arm64-v8a` in `SUPPORTED_64_BIT_ABIS`) | 32-bit phones, x86_64 | QVAC server |
+| a physical phone (`Build.HARDWARE` not goldfish, ranchu or vbox86; fingerprint not `generic`) | emulators | QVAC server |
+| no earlier worker in this process died before its cleanup | a crash in the same app session | QVAC server until the app restarts |
+
+What an app carries (measured 2026-12-09 from `flutter build apk --release --target-platform android-arm64` of the example):
+
+| Profile (`qvacAndroidProfile`) | Capabilities | APK |
+|---|---|---|
+| `llm` (the default) | chat, embeddings | 190.6 MB, 45 libraries |
+| `aio` (the example) | all 17 | 334.6 MB, 57 libraries |
+
+A multi-ABI build (`flutter build apk --release`) of the `aio` example is 368.2 MB: `arm64-v8a` with QVAC, and `armeabi-v7a` and `x86_64` with only Flutter's own two libraries, so those phones install the app and use the server.
+
+Set up an app once:
+
+```bash
+cd packages/qvac && dart run qvac:install_android_runtime llm
+```
+
+then in its `android/app/build.gradle.kts`, inside `android { }`, drop Bare Kit's builds that cannot run QVAC (75.2 MB):
+
+```kotlin
+packaging { jniLibs { excludes += setOf("lib/armeabi-v7a/libbare-kit.so", "lib/x86/libbare-kit.so", "lib/x86_64/libbare-kit.so") } }
+```
+
 ## Windows on ARM
 
 npm has `bare-runtime-win32-arm64` (Bare itself runs there) but no `@qvac/fabric-win32-arm64`: QVAC's engine has no Windows ARM build. An x64 build of a Flutter app runs on Windows 11 on ARM under Microsoft's x64 emulation, and could then load the x64 engine. That path was not run. `detectQvacDevice` reads the machine's CPU from `PROCESSOR_IDENTIFIER` to tell an emulated x64 process from a real x64 PC; that reading was not checked on ARM hardware either.
@@ -82,7 +117,7 @@ npm has `bare-runtime-win32-arm64` (Bare itself runs there) but no `@qvac/fabric
 | CPU of this process | `Abi.current()` from `dart:ffi` | macOS arm64 |
 | macOS version, memory, machine CPU | `Platform.operatingSystemVersion`; `sysctl hw.memsize`, `hw.optional.arm64` | macOS 26 arm64; an x86_64 process under Rosetta reads `hw.optional.arm64 = 1` |
 | Linux distribution, version, memory | `/etc/os-release`, `/proc/meminfo` | not run |
-| Android API level, emulator, memory | `getprop ro.build.version.sdk`, `ro.kernel.qemu`, `ro.hardware`; `/proc/meminfo` | not run |
+| Android API level, emulator, memory | `getprop ro.build.version.sdk`, `ro.kernel.qemu`, `ro.hardware`; `/proc/meminfo` | not run; the plugin checks again from `Build` before it starts a worker |
 | Windows version, machine CPU | `Platform.operatingSystemVersion`, `PROCESSOR_IDENTIFIER` | not run |
 | iOS version, simulator | `Platform.operatingSystemVersion`, `SIMULATOR_DEVICE_NAME` | not run |
 

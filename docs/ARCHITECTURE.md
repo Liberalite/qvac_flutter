@@ -125,7 +125,7 @@ On macOS the example's build phase copies the folder into `Contents/Resources/qv
 
 ## 4. The server route
 
-`qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the only route for browsers, and today's route for Android and iOS. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
+`qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the only route for browsers, today's route for iOS, and the fallback for Android phones that cannot run the worker. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
 
 ## 5. The SDK layer and the Flutter layer
 

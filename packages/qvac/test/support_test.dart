@@ -68,7 +68,45 @@ void main() {
       ),
       'Android 14 arm64 phone (phase 2)': (
         const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '34', isPhysicalDevice: true),
+        QvacSupportLevel.documented,
+      ),
+      'Android 10 arm64 phone, the minimum': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '29', isPhysicalDevice: true),
+        QvacSupportLevel.documented,
+      ),
+      'Android 9 arm64 phone (API 28)': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '28', isPhysicalDevice: true),
         QvacSupportLevel.unsupported,
+      ),
+      'Android 7, Flutter\'s minimum (API 24)': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '24', isPhysicalDevice: true),
+        QvacSupportLevel.unsupported,
+      ),
+      'Android 12 on a 32-bit phone': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm, osVersion: '31', isPhysicalDevice: true),
+        QvacSupportLevel.unsupported,
+      ),
+      'Android emulator, arm64 image on Apple silicon': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '35', isPhysicalDevice: false),
+        QvacSupportLevel.unsupported,
+      ),
+      'Android emulator, x86_64 image': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.x64, osVersion: '34', isPhysicalDevice: false),
+        QvacSupportLevel.unsupported,
+      ),
+      'Android phone whose version could not be read': (
+        const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64),
+        QvacSupportLevel.untested,
+      ),
+      'Android 13 arm64 phone with 3 GB': (
+        const QvacDevice(
+          os: QvacOs.android,
+          cpu: QvacCpu.arm64,
+          osVersion: '33',
+          isPhysicalDevice: true,
+          ramBytes: 3 * _gb,
+        ),
+        QvacSupportLevel.untested,
       ),
       'iPhone on iOS 17 (phase 3)': (
         const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '17.4'),
@@ -90,11 +128,11 @@ void main() {
       final old = QvacSupport.check(
         const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm, osVersion: '24', isPhysicalDevice: false),
       );
-      expect(old.reason, allOf(contains('API 24'), contains('arm'), contains('emulator')));
+      expect(old.reason, allOf(contains('API 24'), contains('arm'), contains('emulator'), contains('QVAC server')));
       final fine = QvacSupport.check(
         const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '29', isPhysicalDevice: true),
       );
-      expect(fine.reason, contains('meets QVAC\'s own minimum'));
+      expect(fine.reason, allOf(contains('Android 10'), contains('Bare Kit')));
       final ios15 = QvacSupport.check(const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '15.8'));
       expect(ios15.reason, contains('iOS 15'));
     });

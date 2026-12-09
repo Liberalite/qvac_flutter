@@ -164,16 +164,28 @@ class QvacSupport {
         return say(QvacSupportLevel.unsupported, 'A web browser cannot run the QVAC worker. $server');
 
       case QvacOs.android:
+        // The app itself runs from API 24; the worker needs all three of these.
         final gaps = [
           if (v != null && v < 29) 'it runs API $v, below API 29',
-          if (d.cpu != QvacCpu.arm64) 'its CPU is ${d.cpu.name}, not arm64',
+          if (d.cpu != QvacCpu.arm64) 'this app runs as ${d.cpu.name}, not arm64',
           if (d.isPhysicalDevice == false) 'it is an emulator',
         ];
+        if (gaps.isNotEmpty) {
+          return say(
+            QvacSupportLevel.unsupported,
+            'QVAC needs ${minimums[QvacOs.android]}, and ${gaps.join(', ')}. $server',
+          );
+        }
+        if (v == null || d.isPhysicalDevice == null) {
+          return say(
+            QvacSupportLevel.untested,
+            'The Android version or the emulator check could not be read on this phone, so it is untested.',
+          );
+        }
         return say(
-          QvacSupportLevel.unsupported,
-          'qvac_flutter cannot run QVAC on Android yet (roadmap phase 2). '
-          '${gaps.isEmpty ? 'This device meets QVAC\'s own minimum' : 'QVAC itself needs ${minimums[QvacOs.android]}, and ${gaps.join(', ')}'}. '
-          '$server',
+          QvacSupportLevel.documented,
+          'QVAC documents Android 10 (API 29) or later on arm64 phones; qvac_flutter runs the worker inside the '
+          'app on Bare Kit, and has not been measured on a phone yet.',
         );
 
       case QvacOs.ios:

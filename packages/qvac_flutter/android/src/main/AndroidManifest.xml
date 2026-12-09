@@ -1,0 +1,7 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- The QVAC archive and Bare Kit declare API 29. Apps keep Flutter's minimum,
+         API 24: the plugin starts no worker below API 29, so their classes and
+         libraries are never loaded there, and the app uses a QVAC server. -->
+    <uses-sdk tools:overrideLibrary="io.tether.qvac.sdk, io.tether.qvac.sdk.barekit, to.holepunch.bare.kit, to.holepunch.bare.rpc, to.holepunch.bare.stow.host, to.holepunch.compactEncoding" />
+</manifest>

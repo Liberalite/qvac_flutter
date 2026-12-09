@@ -15,6 +15,8 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 | npm `bare-rpc` 2.2.0, `compact-encoding` 3.7.1 | pinned | golden test vectors |
 | npm `bare-stow-runtime` 0.1.3, `bare-stow-protocol` 0.1.1, `bare-sidecar` 1.0.0 | pinned | worker-side lifecycle |
 | npm `bare-runtime` 1.40.0, `bare-tcp` 2.6.1, `bare-env` 3.0.1 | pinned | the runtime the desktop host starts |
+| GitHub release `sdk-v0.26.0`: `qvac-sdk-android-0.26.0-maven.zip` (`aio`), `-llm-`, and `qvac-sdk-kotlin-0.26.0-SHA256SUMS`; `packages/sdk-kotlin` (`android-barekit`, README, `ANDROID_IMPLEMENTATION.md`) | read 2026-12-09 | the Android worker, its harness and add-ons; how QVAC's Kotlin transport starts it |
+| github.com/holepunchto/bare-kit-kotlin, bare-stow-host-kotlin | tags `v0.2.10`, `v0.2.3` (JitPack) | `Worklet` (suspend, resume) and `Ipc` (data, write, terminate, wait) |
 
 ## Findings
 
@@ -46,6 +48,11 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 25. **A chat GGUF does not load as an embedding model** (`llamacpp-embedding`: "model initialization returned a null model/context"). The worker's vector index needs no loaded model: it took hand-made vectors.
 26. **`transcribe(metadata: true)` sends segments, not text**; the Dart `Transcription.text` joins them. A WAV given as bytes transcribes even when Whisper was loaded with `audioFormat: s16le` for live audio.
 27. **`qvac serve --openai` 0.22.0's audio routes:** `/v1/audio/transcriptions` takes multipart `file` and `model` and answers `{text}`; `/v1/audio/speech` with `response_format: pcm` answers raw 16-bit mono PCM with the rate in `X-Audio-Sample-Rate`, and needs `voice` unless the server sets a default (read from `dist/serve/extensions/openai`).
+28. **Each Android archive exposes its worker's IPC.** `io.tether:qvac-sdk-android*` 0.26.0 carries the harness bare-stow generated for its worker: a public `start(context, options, timeout, grace)` returning the Bare Kit `Worklet` and a bare-stow `Ipc` whose `data` and `write` carry the bare-rpc stream. QVAC's own `AndroidBareKitTransport` starts the worker the same way.
+29. **The archives are not on Maven Central** (`repo1.maven.org` 404 for `io.tether:qvac-sdk-android-llm:0.26.0`); each `sdk-v0.26.0` GitHub release carries one Maven zip per profile and a `SHA256SUMS`. The shared Kotlin modules are byte-identical across profiles. Holepunch's libraries come from JitPack, asked for as `v0.2.+`.
+30. **Six libraries declare minSdk 29**: `io.tether.qvac.sdk`, `io.tether.qvac.sdk.barekit`, `to.holepunch.bare.kit`, `to.holepunch.bare.rpc`, `to.holepunch.bare.stow.host`, `to.holepunch.compactEncoding`. A library's `tools:overrideLibrary` covers them at the app's merge.
+31. **Bare Kit v0.2.10 ships for arm64-v8a, armeabi-v7a and x86_64**; QVAC's add-ons for arm64-v8a only. `--target-platform android-arm64` does not drop Bare Kit's other two builds (75.2 MB); a packaging exclude does.
+32. **QVAC's archive keeps `to.holepunch.bare.kit.**` and `io.tether.qvac.sdk.barekit.**` from R8**; Bare Kit keeps its JNI callbacks.
 
 ## How each finding was checked
 
@@ -62,3 +69,7 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 | 20, 21, 27 | read in the installed `@qvac/sdk` 0.26.0 `dist`, `npm view`, and `@qvac/cli` 0.22.0's `dist` |
 | 22 | `vtool -show-build` over every `prebuilds/darwin-*/*.bare` and both Bare binaries |
 | 23 to 26 | live runs on 2026-12-09 (`test/live_sdk_test.dart`, [SUPPORT.md](SUPPORT.md#intel-macs)) |
+| 28 | `javap` and the sources jar of the `llm` archive (`Harness.kt`); the plugin calls it and the APK builds |
+| 29 | `curl` of Maven Central; `gh api` of the release; `shasum` across the `llm` and `aio` zips |
+| 30 | the manifest merger's errors, then every transformed manifest in the Gradle cache |
+| 31, 32 | `unzip -l` of the built APKs; the archives' `proguard.txt`; R8's `mapping.txt` |

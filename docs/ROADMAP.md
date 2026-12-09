@@ -57,15 +57,17 @@ The native code stays small: start the worklet, move bytes, stop it. Types, stre
 
 Exit test: a signed macOS app and a Windows build download a model, chat, transcribe and speak, with no runtime installed beforehand.
 
-## Phase 2: Android
+## Phase 2: Android (built, waiting for a phone)
 
-| Step | Notes |
+| Step | Status (2026-12-09) |
 |---|---|
-| Start the worker with Bare Kit for Android from a small Kotlin plugin | Tether already ships Bare Kit, the worker and its addons in `io.tether:qvac-sdk-android-*` archives (arm64-v8a, API 29+) |
-| Pipe the worklet's IPC bytes to Dart (`BasicMessageChannel` with binary codec, or an FFI ring buffer if throughput needs it) | Dart `RpcClient` and stow framing reused as is |
-| First check: does the official AAR expose its IPC stream, or only its Kotlin client? | if only the client: fall back to raw-JSON calls through the Kotlin SDK, still one Dart API |
-| `abiFilters` arm64-v8a, model storage under the app's files dir, background and resume (`suspend` / `resume` methods) | QVAC needs a real phone: no emulators |
-| Device check: on device only on Android 10 (API 29) or later, arm64, a real phone; the app itself keeps Flutter's minimum, Android 7 (API 24), and older phones, 32-bit phones and emulators use the server | QVAC docs; `QvacSupport` already says so, and names what a phone lacks |
+| Does the official AAR expose its IPC stream, or only its Kotlin client? | **It exposes it.** Each `io.tether:qvac-sdk-android*` archive carries the harness bare-stow generated for its worker, a public `start(context, …)` that returns the Bare Kit `Worklet` and a bare-stow `Ipc` (`data` flow, `write`, `terminate`, `wait`). So neither fallback was needed: no hand-made `qvac bundle sdk` worker, no raw JSON through the Kotlin client. The plugin calls that harness, the same start QVAC's own `AndroidBareKitTransport` uses. |
+| Start the worker with Bare Kit from a small Kotlin plugin | **Done.** `QvacFlutterPlugin` (one Kotlin file): start, stop, suspend, resume, and the exit report. It refuses below API 29, in a process that is not 64-bit ARM, on an emulator, and after a worker died uncleanly (as QVAC's transport does), before any QVAC or Bare Kit class loads. |
+| Pipe the IPC bytes to Dart | **Done.** A `BasicMessageChannel` with the binary codec, both ways; one writer coroutine keeps Dart's frames in order. The bytes are the bare-rpc stream (bare-stow's control frames stay in Kotlin), so Dart's `RpcClient` and `RpcJsonTransport` run unchanged. `QvacAndroidWorker` is the Dart transport; `connectQvac` picks it on Android. Tested against a scripted Kotlin side with real bare-rpc frames. |
+| Getting the runtime | **Done.** The archives are not on Maven Central (404). `dart run qvac:install_android_runtime <profile>` downloads one from QVAC's GitHub release, checks its SHA-256 against the release's list and unpacks it into `~/.qvac_flutter/android/0.26.0` (13.0 s for `aio`). The app picks the profile with `qvacAndroidProfile` in `android/gradle.properties`; Bare Kit v0.2.10 and bare-stow host v0.2.3 are held exactly (the archive asks for `v0.2.+`). |
+| `abiFilters`, minSdk, model storage, background | **Done.** Bare Kit ships x86_64 and armeabi-v7a builds that cannot load QVAC's arm64-only add-ons (75.2 MB measured); the example excludes those two files instead of filtering every ABI, so 32-bit and x86_64 phones still install the app and use the server. The app keeps minSdk 24: six libraries in the archive declare 29, and the plugin's manifest overrides them. Models live under the app's files folder (`.qvac`). The worker is suspended when the app is hidden (30 s linger) and resumed when shown. |
+| Device check | **Done.** `QvacSupport`: Android 10 (API 29) or later, arm64, a real phone is *documented* (on device); older phones, 32-bit, emulators and phones under 4 GB go to the server with the reason. |
+| Run on a phone | **Open.** No phone was connected (`adb devices` empty). The arm64 release APK builds (334.6 MB with every capability, 190.6 MB with chat and embeddings only) and carries the worker, its 54 add-ons and Bare Kit; nothing has run on Android yet. |
 
 Exit test: a Pixel-class phone loads a 1B model and streams a chat from the same example app.
 

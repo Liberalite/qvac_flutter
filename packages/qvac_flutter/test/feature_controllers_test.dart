@@ -101,7 +101,8 @@ void main() {
     });
 
     test('with no server set it says why instead of crashing', () async {
-      final device = const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '34', isPhysicalDevice: true);
+      // An Android 9 phone: the app runs there, QVAC does not (API 29).
+      final device = const QvacDevice(os: QvacOs.android, cpu: QvacCpu.arm64, osVersion: '28', isPhysicalDevice: true);
       await expectLater(
         connectQvac(device: device),
         throwsA(

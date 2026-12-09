@@ -1,8 +1,8 @@
 name: qvac_flutter
 description: >-
-  Unofficial Flutter integration for Tether's QVAC local AI: on-device chat on
-  macOS, Windows and Linux through the QVAC worker, and QVAC-server chat on
-  every platform including the web.
+  Unofficial Flutter integration for Tether's QVAC local AI: on-device AI on
+  macOS, Windows, Linux and Android 10+ phones through the QVAC worker, and a
+  QVAC server on every platform including the web.
 version: 0.1.0-dev.2
 repository: https://github.com/Liberalite/qvac_flutter
 publish_to: none
@@ -24,3 +24,12 @@ dev_dependencies:
   http: 1.6.0
   flutter_test:
     sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      # Android runs the QVAC worker in the app on Bare Kit; every other
+      # platform needs no native plugin code.
+      android:
+        package: io.github.liberalite.qvac_flutter
+        pluginClass: QvacFlutterPlugin

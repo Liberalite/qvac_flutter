@@ -1,6 +1,6 @@
 # Benchmarks
 
-All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine, except the section on the runtime inside the app (2026-12-09). They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet.
+All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine, except the section on the runtime inside the app (2026-12-09). They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet: the Android section has build and package numbers only.
 
 **Machine:** Apple M5 Max, 128 GB, macOS 26.7.3. **Software:** QVAC SDK 0.26.0, `@qvac/cli` 0.22.0, Bare 1.40.0, Dart 3.13.7, Flutter 3.47.9.
 **Models:** Qwen3 4B Instruct 2507 Q4_K_M (2.5 GB GGUF), Qwen3 30B-A3B Instruct 2507 Q4_K_M (18.6 GB GGUF).
@@ -62,6 +62,22 @@ The sandboxed run's first token (489 ms against about 40 ms elsewhere) is a sing
 | `QvacSupport.check` on this Mac | macOS 26.7.3, arm64, 128 GB: measured |
 | `QvacSupport.checkFit` for `QWEN3_600M_INST_Q4` and `WHISPER_TINY`, no download | fits |
 | x64 worker under Rosetta 2, Qwen3 4B, 102 tokens | 124.9 tok/s, first token 530 ms, GPU; first start 14.6 s, load 5.6 s ([SUPPORT.md](SUPPORT.md#intel-macs)) |
+
+## Phase 2: the Android build (2026-12-09, 08:20 to 08:40, UTC+2)
+
+Built on the same Mac with Android Gradle plugin 9.1.0, Kotlin 2.4.0, Gradle 9.3.1 and JDK 21. No phone was connected, so nothing here ran on Android: these are build and package numbers only.
+
+| Run | Result |
+|---|---|
+| `dart run qvac:install_android_runtime aio` | 112.9 MB archive downloaded, SHA-256 checked, unpacked: 13.0 s |
+| `dart run qvac:install_android_runtime llm` | 57.7 MB archive, same checks |
+| `flutter build apk --release --target-platform android-arm64`, `aio` profile, warm Gradle | 334.6 MB APK in 16.5 s; `native-code: 'arm64-v8a'`, `minSdkVersion: 24` (`aapt2 dump badging`) |
+| What that APK carries | 57 libraries (330.1 MB): the archive's 54 add-ons, Bare Kit (45.7 MB), Flutter and the app; the worker bundle (12.8 MB), whose SHA-256 equals the `workerSha256` in the archive's `profile.json` (`5e9e8c4a…`) |
+| The same without the two Bare Kit exclusions | 409.8 MB: Bare Kit for x86_64 (47.2 MB) and armeabi-v7a (28.0 MB) that cannot load QVAC's add-ons |
+| `llm` profile, same build | 190.6 MB APK, 45 libraries (187.3 MB); `profile.json` says `LLM`, `EMBEDDINGS` |
+| Multi-ABI build (`flutter build apk --release`), `aio` | 368.2 MB; `armeabi-v7a` and `x86_64` hold only `libflutter.so` and `libapp.so` |
+| R8 (release) | the plugin and bare-stow's `Ipc` are renamed (called directly); QVAC's keep rules hold the worker harness and Bare Kit |
+| `flutter build web` of the example after the change | built |
 
 ## The server route
 

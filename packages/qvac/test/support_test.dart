@@ -108,8 +108,40 @@ void main() {
         ),
         QvacSupportLevel.untested,
       ),
-      'iPhone on iOS 17 (phase 3)': (
-        const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '17.4'),
+      'iPhone on iOS 17': (
+        const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '17.4', isPhysicalDevice: true),
+        QvacSupportLevel.documented,
+      ),
+      'iPhone 11 (sold as 4 GB, reports 3.98 billion bytes)': (
+        const QvacDevice(
+          os: QvacOs.ios,
+          cpu: QvacCpu.arm64,
+          osVersion: '18.6',
+          isPhysicalDevice: true,
+          ramBytes: 3976200192,
+        ),
+        QvacSupportLevel.documented,
+      ),
+      'iOS Simulator on Apple silicon': (
+        const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '27.1', isPhysicalDevice: false),
+        QvacSupportLevel.untested,
+      ),
+      'iOS Simulator on an Intel Mac': (
+        const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.x64, osVersion: '17.5', isPhysicalDevice: false),
+        QvacSupportLevel.untested,
+      ),
+      'iPhone on iOS 16': (
+        const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '16.7', isPhysicalDevice: true),
+        QvacSupportLevel.unsupported,
+      ),
+      'Android phone with 1.5 GB': (
+        const QvacDevice(
+          os: QvacOs.android,
+          cpu: QvacCpu.arm64,
+          osVersion: '33',
+          isPhysicalDevice: true,
+          ramBytes: 1400000000,
+        ),
         QvacSupportLevel.unsupported,
       ),
     };
@@ -153,6 +185,25 @@ void main() {
           const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '16.7'),
           'On-device AI needs iOS 17 or newer. This device runs iOS 16.',
         ),
+        'iPhone on iOS 17': (
+          const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '17.4', isPhysicalDevice: true),
+          'On-device AI can run here: QVAC supports iPhones and iPads with iOS 17 or newer. '
+              'This app has not been tested on one yet.',
+        ),
+        'iOS Simulator': (
+          const QvacDevice(os: QvacOs.ios, cpu: QvacCpu.arm64, osVersion: '27.1', isPhysicalDevice: false),
+          'On-device AI is untested on the iOS Simulator. Try it on an iPhone or iPad with iOS 17 or newer.',
+        ),
+        'phone with 1.4 GB': (
+          const QvacDevice(
+            os: QvacOs.android,
+            cpu: QvacCpu.arm64,
+            osVersion: '33',
+            isPhysicalDevice: true,
+            ramBytes: 1400000000,
+          ),
+          'On-device AI needs at least 2 GB of memory. This device has 1 GB.',
+        ),
         'web': (
           const QvacDevice.web(),
           'On-device AI cannot run in a web browser. Open the app on a phone or computer to use it.',
@@ -169,7 +220,7 @@ void main() {
             isPhysicalDevice: true,
             ramBytes: 3 * _gb,
           ),
-          'On-device AI needs about 4 GB of memory. This device has 3.0 GB, so it is untested here; '
+          'On-device AI needs about 4 GB of memory. This device has 3 GB, so it is untested here; '
               'small models may still work.',
         ),
       };
@@ -195,7 +246,7 @@ void main() {
         ),
       );
       expect(s.level, QvacSupportLevel.untested);
-      expect(s.reason, contains('2.0 GB'));
+      expect(s.reason, contains('has 2 GB'));
       expect(s.allows(), isFalse);
       expect(s.allows(allowUntested: true), isTrue);
     });

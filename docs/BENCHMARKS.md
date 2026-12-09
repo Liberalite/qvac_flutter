@@ -1,6 +1,6 @@
 # Benchmarks
 
-All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine, except the section on the runtime inside the app (2026-12-09). They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet: the Android section has build and package numbers only.
+All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine, except the section on the runtime inside the app (2026-12-09). They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet: the Android and iOS sections have build and package numbers, and iOS a run on the simulator.
 
 **Machine:** Apple M5 Max, 128 GB, macOS 26.7.3. **Software:** QVAC SDK 0.26.0, `@qvac/cli` 0.22.0, Bare 1.40.0, Dart 3.13.7, Flutter 3.47.9.
 **Models:** Qwen3 4B Instruct 2507 Q4_K_M (2.5 GB GGUF), Qwen3 30B-A3B Instruct 2507 Q4_K_M (18.6 GB GGUF).
@@ -78,6 +78,20 @@ Built on the same Mac with Android Gradle plugin 9.1.0, Kotlin 2.4.0, Gradle 9.3
 | Multi-ABI build (`flutter build apk --release`), `aio` | 368.2 MB; `armeabi-v7a` and `x86_64` hold only `libflutter.so` and `libapp.so` |
 | R8 (release) | the plugin and bare-stow's `Ipc` are renamed (called directly); QVAC's keep rules hold the worker harness and Bare Kit |
 | `flutter build web` of the example after the change | built |
+
+## Phase 3: the iOS build (2026-12-09, 10:10 to 10:30, UTC+2)
+
+Built on the same Mac with Xcode 27.1 (Swift 6.4), Node.js 24.22.1 and npm. Team signing with an Apple Development certificate. The owner's iPhone 11 was not available to Xcode, so nothing ran on an iPhone; the simulator rows ran on the iPhone Duo simulator, iOS 27.1, on this Mac.
+
+| Run | Result |
+|---|---|
+| `dart run qvac:install_ios_runtime llm`, empty folder | 35.7 s: npm installs `@qvac/sdk` 0.26.0 and Tether's iOS add-ons (`@qvac/fabric-ios` 0.36.1, `asr-ggml-ios` 0.16.0, `audiogen-ggml-ios` 0.14.0, `diffusion-cpp-ios` 0.38.3, `tts-ggml-ios` 0.19.0), bare-stow writes the package; 27 add-ons, 41.5 MB on a phone with the worker bundle |
+| `dart run qvac:install_ios_runtime aio`, npm already installed | 4.2 to 6.4 s; 37 add-ons, 145.8 MB on a phone with the worker bundle |
+| QVAC's bundle check (`verifyBundle`, network on) | passed for `ios-arm64`, `ios-arm64-simulator`, `ios-x64-simulator`: Bare 1.40.0 in bare-kit-swift 2.6.0 (bare-kit 3.5.0); every add-on's iPhone build has minimum iOS 15.0 (`vtool`) |
+| `flutter build ios --release` of the example, `aio`, after `flutter clean` | 164.9 MB `Runner.app` in 38.6 s (Xcode 28.5 s): 40 frameworks (37 add-ons, Bare Kit 1.7 MB, Flutter 10 MB, the app 6.0 MB), worker bundle 9.2 MB |
+| The same with `llm`, chosen by `QVAC_IOS_WORKER` | 60.6 MB, 30 frameworks |
+| Signature and engine | `codesign --verify --deep --strict` passes; entitlements are only `application-identifier`, team and `get-task-allow` (no extended virtual addressing); Bare Kit links `/System/Library/Frameworks/JavaScriptCore.framework`; `MinimumOSVersion` 15.0 |
+| `flutter test integration_test` on the simulator (opted in) | the worker started in the app in 530 to 612 ms, answered a heartbeat through the Swift pipe, and exited with code 0 on close; without the opt-in the Swift side refused it (`UNSUPPORTED_DEVICE`) |
 
 ## The server route
 

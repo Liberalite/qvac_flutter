@@ -5,43 +5,71 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:qvac/qvac.dart';
 
-/// What the Android side reports about the worker it started.
-class QvacAndroidRuntime {
-  const QvacAndroidRuntime({
+/// What the plugin's native side (Kotlin on Android, Swift on iOS) reports
+/// about the worker it started.
+class QvacMobileRuntime {
+  const QvacMobileRuntime({
     required this.homeDir,
     required this.deviceBrand,
     required this.deviceModel,
-    required this.sdkInt,
+    this.platform = 'android',
+    this.sdkInt = 0,
+    this.osVersion,
     this.profile = const {},
   });
 
-  factory QvacAndroidRuntime.fromMap(Map<Object?, Object?> m) {
+  factory QvacMobileRuntime.fromMap(Map<Object?, Object?> m) {
     final text = m['profile'];
     Map<String, Object?> profile = const {};
     if (text is String) {
       final decoded = jsonDecode(text);
       if (decoded is Map<String, Object?>) profile = decoded;
     }
-    return QvacAndroidRuntime(
+    return QvacMobileRuntime(
+      // The Kotlin side predates iOS and names no platform.
+      platform: m['platform'] as String? ?? 'android',
       homeDir: m['homeDir'] as String? ?? '',
       deviceBrand: m['deviceBrand'] as String? ?? '',
       deviceModel: m['deviceModel'] as String? ?? '',
       sdkInt: m['sdkInt'] as int? ?? 0,
+      osVersion: m['osVersion'] as String?,
       profile: profile,
     );
   }
 
-  /// The app's files folder: the worker keeps models under `.qvac` in it.
+  /// `android` or `ios`.
+  final String platform;
+
+  /// The folder the worker keeps models in, under `.qvac`: the app's files
+  /// folder on Android; on iOS `Application Support/qvac`, which stays out of
+  /// iCloud and computer backups.
   final String homeDir;
   final String deviceBrand;
+
+  /// Such as `Pixel 8a`, or on iOS the machine name, such as `iPhone12,1`.
   final String deviceModel;
 
-  /// The phone's API level.
+  /// Android: the phone's API level.
   final int sdkInt;
 
-  /// The archive's `qvac/profile.json`: its name, SDK version, capabilities
-  /// and the add-on versions it was built with.
+  /// iOS: its version, such as `17.4`.
+  final String? osVersion;
+
+  /// What the worker was built with: its name, SDK version, capabilities and
+  /// add-ons (the archive's `qvac/profile.json` on Android; written by
+  /// `install_ios_runtime` on iOS).
   final Map<String, Object?> profile;
+
+  /// The runtime context `__init_config` carries, as QVAC's own clients send
+  /// it: its Kotlin transport on Android; on iOS its Expo client, whose
+  /// `react-native` runtime turns on the worker's phone limits (a 512 MB
+  /// prompt cache in place of 4 GB, no multi-GPU settings).
+  Map<String, Object?> get runtimeContext => {
+    if (platform == 'ios') 'runtime': 'react-native',
+    'platform': platform,
+    'deviceBrand': deviceBrand,
+    'deviceModel': deviceModel,
+  };
 
   /// `aio`, `assistant`, `llm`, `speech`, `vision`, `media` or `robotics`.
   String get profileName => profile['name'] as String? ?? 'unknown';
@@ -53,32 +81,43 @@ class QvacAndroidRuntime {
   List<String> get capabilities => [for (final c in profile['capabilities'] as List? ?? const []) '$c'];
 }
 
-/// The QVAC worker inside this Android app, on Bare Kit, as a
+/// Earlier name of [QvacMobileRuntime].
+@Deprecated('Use QvacMobileRuntime')
+typedef QvacAndroidRuntime = QvacMobileRuntime;
+
+/// Earlier name of [QvacMobileWorker].
+@Deprecated('Use QvacMobileWorker')
+typedef QvacAndroidWorker = QvacMobileWorker;
+
+/// The QVAC worker inside this Android or iOS app, on Bare Kit, as a
 /// [QvacTransport] for [QvacClient].
 ///
-/// The worker, its add-ons and Bare Kit come from Tether's own Android
-/// archive (`io.tether:qvac-sdk-android*`), started by the harness bare-stow
-/// generated for it. The plugin's Kotlin side only moves the worker's IPC
-/// bytes; the `bare-rpc` session ([RpcClient]) and every call run here in
-/// Dart, the same code as on desktop.
+/// On Android the worker, its add-ons and Bare Kit come from Tether's own
+/// archive (`io.tether:qvac-sdk-android*`); on iOS from the Swift package
+/// `dart run qvac:install_ios_runtime` builds with QVAC's bundler, on
+/// JavaScriptCore. Both start through the harness bare-stow generated for
+/// the worker. The plugin's native side only moves the worker's IPC bytes;
+/// the `bare-rpc` session ([RpcClient]) and every call run here in Dart, the
+/// same code as on desktop.
 ///
 /// One worker per app at a time. The plugin refuses to start one below
-/// Android 10 (API 29), in a process that is not 64-bit ARM, or on an
-/// emulator (`UNSUPPORTED_DEVICE`): `connectQvac` then throws
+/// Android 10 (API 29), in a process that is not 64-bit ARM, on an emulator,
+/// below iOS 17, or on the iOS Simulator unless [start] gets
+/// `allowSimulator` (`UNSUPPORTED_DEVICE`): `connectQvac` then throws
 /// [QvacNotSupportedException] with that reason. It never uses a server.
-class QvacAndroidWorker implements QvacTransport {
-  QvacAndroidWorker._(this._id, this._rpc, this.runtime);
+class QvacMobileWorker implements QvacTransport {
+  QvacMobileWorker._(this._id, this._rpc, this.runtime);
 
   static const MethodChannel _control = MethodChannel('qvac_flutter/worker');
   static const BasicMessageChannel<ByteData?> _ipc = BasicMessageChannel<ByteData?>('qvac_flutter/ipc', BinaryCodec());
 
   // Where the worker's bytes go: the session being started, then the worker.
   static RpcClient? _target;
-  static QvacAndroidWorker? _current;
+  static QvacMobileWorker? _current;
 
   final int _id;
   final RpcClient _rpc;
-  final QvacAndroidRuntime runtime;
+  final QvacMobileRuntime runtime;
   late final RpcJsonTransport _json = RpcJsonTransport(_rpc);
   final Completer<void> _lost = Completer<void>();
   AppLifecycleListener? _lifecycle;
@@ -98,7 +137,9 @@ class QvacAndroidWorker implements QvacTransport {
   /// [suspendInBackground], the worker is suspended when the app is hidden
   /// (after Bare Kit's linger of 30 s) and resumed when it is shown again.
   /// [memoryLimitBytes] caps each JavaScript heap; 0 lets Bare Kit choose.
-  static Future<QvacAndroidWorker> start({
+  /// [allowSimulator] lets the iOS plugin start the worker on the iOS
+  /// Simulator, where QVAC is untested.
+  static Future<QvacMobileWorker> start({
     Map<String, Object?> config = const {},
     String? homeDir,
     String appName = 'qvac_flutter',
@@ -106,6 +147,7 @@ class QvacAndroidWorker implements QvacTransport {
     Duration grace = const Duration(seconds: 10),
     int memoryLimitBytes = 0,
     bool suspendInBackground = true,
+    bool allowSimulator = false,
   }) async {
     WidgetsFlutterBinding.ensureInitialized();
     if (_current != null) {
@@ -126,6 +168,7 @@ class QvacAndroidWorker implements QvacTransport {
             'startTimeoutMs': startTimeout.inMilliseconds,
             'graceMs': grace.inMilliseconds,
             'memoryLimitBytes': memoryLimitBytes,
+            'allowSimulator': allowSimulator,
           }) ??
           const {};
     } on PlatformException catch (e) {
@@ -141,25 +184,20 @@ class QvacAndroidWorker implements QvacTransport {
       _target = null;
       throw QvacWorkerException.plain(
         'RUNTIME_NOT_FOUND',
-        details: const {'reason': 'the qvac_flutter Android plugin is not registered in this app'},
+        details: const {'reason': 'the qvac_flutter plugin is not registered in this app'},
       );
     }
 
-    final runtime = QvacAndroidRuntime.fromMap(reply);
-    final worker = QvacAndroidWorker._(reply['id'] as int? ?? 0, rpc, runtime);
+    final runtime = QvacMobileRuntime.fromMap(reply);
+    final worker = QvacMobileWorker._(reply['id'] as int? ?? 0, rpc, runtime);
     _current = worker;
     try {
       final configured = await worker._json
           .call({
             'type': '__init_config',
             'homeDir': homeDir ?? runtime.homeDir,
-            // As QVAC's Kotlin transport sends it, so the worker applies its
-            // per-device defaults.
-            'runtimeContext': {
-              'platform': 'android',
-              'deviceBrand': runtime.deviceBrand,
-              'deviceModel': runtime.deviceModel,
-            },
+            // So the worker applies its per-device defaults.
+            'runtimeContext': runtime.runtimeContext,
             'config': {'appName': appName, ...config},
           })
           .timeout(startTimeout);

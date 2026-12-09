@@ -38,11 +38,13 @@ The app itself keeps Flutter's minimums: Android 7 (API 24), iOS 15, macOS 12. E
 | Android | any | 32-bit ARM, or x86_64 | not supported | QVAC's add-ons are arm64-v8a only (read from the archive) |
 | Android | any | an emulator | not supported | QVAC docs: physical devices only |
 | Android | 10+, arm64, under 4 GB | real phone | untested | QVAC recommends 4 GB |
-| iOS | 17+ | arm64 | not supported yet | QVAC docs support it; qvac_flutter's on-device route is [roadmap phase 3](ROADMAP.md#phase-3-ios) |
-| iOS | 15, 16 | arm64 | not supported | QVAC docs: iOS 17+ |
+| iOS, iPadOS | 17+ | arm64, real device, 4 GB or more | **on device** | QVAC docs (iOS 17+, arm64, Metal); the worker runs in the app on Bare Kit ([iOS](#ios)); run on the simulator, not yet on an iPhone |
+| iOS, iPadOS | 15, 16 | arm64 | not supported | QVAC docs: iOS 17+; the app installs and runs, the plugin refuses the worker |
+| iOS | 17+ | the iOS Simulator | untested | QVAC's platform table lists simulators, its Expo guide says physical devices only; measured: the worker starts and answers there when the app opts in |
+| iOS | 17+, real device, under 4 GB | arm64 | untested | QVAC recommends 4 GB |
 | Web | any browser | any | not supported | a browser has no Bare runtime |
 
-Memory: QVAC recommends 4 GB. Below 4 GB a device the table calls on-device becomes untested. Before a registry model loads, `QvacSupport.checkFit` asks the worker whether it fits; the controllers refuse a model that does not, with the worker's reason, before downloading anything.
+Memory: QVAC's docs say 2 GB minimum, 4 GB recommended. Memory is counted in GB as devices are sold (10⁹ bytes, rounded), because a "4 GB" phone reports less than 4 GiB to apps (an iPhone 11 about 3.98 billion bytes). Below 4 GB a device the table calls on-device becomes untested; below 2 GB it is not supported. Before a registry model loads, `QvacSupport.checkFit` asks the worker whether it fits; the controllers refuse a model that does not, with the worker's reason, before downloading anything.
 
 ## Intel Macs
 
@@ -104,6 +106,34 @@ then in its `android/app/build.gradle.kts`, inside `android { }`, drop Bare Kit'
 packaging { jniLibs { excludes += setOf("lib/armeabi-v7a/libbare-kit.so", "lib/x86/libbare-kit.so", "lib/x86_64/libbare-kit.so") } }
 ```
 
+## iOS
+
+The app keeps Flutter's minimum, iOS 15, so every iPhone Flutter supports installs it. The QVAC worker starts only where all of these hold. `QvacSupport` checks them in Dart; the plugin checks the version and the simulator again in Swift before Bare Kit starts:
+
+| Check | Fails on | What `connectQvac` does |
+|---|---|---|
+| iOS 17 or later | iOS 15 and 16 | not supported (the reason) |
+| a real device: `hw.machine` names an iPhone, iPad or iPod (a simulator gives the Mac's `arm64` or `x86_64`) | the iOS Simulator | untested: starts only with `allowUntested: true` |
+| about 4 GB of memory (`hw.memsize`) | iPhones sold with 3 GB or less | untested under 4 GB, not supported under 2 GB |
+| no earlier worker in this process died before its cleanup | a crash in the same app session | the worker's error (`WORKER_UNCLEAN`) until the app restarts |
+
+What an app carries (measured 2026-12-09 from `flutter build ios --release` of the example, signed for a device):
+
+| Profile (`install_ios_runtime`) | Capabilities | App |
+|---|---|---|
+| `llm` (the default) | chat, embeddings | 60.6 MB: 27 add-ons |
+| `aio` (the example) | all 17 | 164.9 MB: 37 add-ons, Bare Kit 1.7 MB, worker bundle 9.2 MB |
+
+Set up a Mac once (needs Node.js; Xcode fetches Bare Kit on the first build):
+
+```bash
+cd packages/qvac && dart run qvac:install_ios_runtime llm
+```
+
+That writes the `QvacWorker` Swift package to `~/.qvac_flutter/ios/0.26.0`, where the plugin's `Package.swift` finds it; `QVAC_IOS_WORKER` points at another one. One profile per folder: run it again with `aio` to switch, then `flutter clean`. The plugin needs Flutter's Swift Package Manager support (on by default); there is no CocoaPods spec, because Bare Kit ships as a Swift package. An app built without the runtime still builds and runs, and `connectQvac` says the runtime is missing (`RUNTIME_NOT_FOUND`).
+
+Models live in `Library/Application Support/qvac/.qvac`, kept across launches and excluded from iCloud and computer backups. The worker is suspended when the app is hidden (30 s linger) and resumed when shown.
+
 ## Windows on ARM
 
 npm has `bare-runtime-win32-arm64` (Bare itself runs there) but no `@qvac/fabric-win32-arm64`: QVAC's engine has no Windows ARM build. An x64 build of a Flutter app runs on Windows 11 on ARM under Microsoft's x64 emulation, and could then load the x64 engine. That path was not run. `detectQvacDevice` reads the machine's CPU from `PROCESSOR_IDENTIFIER` to tell an emulated x64 process from a real x64 PC; that reading was not checked on ARM hardware either.
@@ -119,6 +149,6 @@ npm has `bare-runtime-win32-arm64` (Bare itself runs there) but no `@qvac/fabric
 | Linux distribution, version, memory | `/etc/os-release`, `/proc/meminfo` | not run |
 | Android API level, emulator, memory | `getprop ro.build.version.sdk`, `ro.kernel.qemu`, `ro.hardware`; `/proc/meminfo` | not run; the plugin checks again from `Build` before it starts a worker |
 | Windows version, machine CPU | `Platform.operatingSystemVersion`, `PROCESSOR_IDENTIFIER` | not run |
-| iOS version, simulator | `Platform.operatingSystemVersion`, `SIMULATOR_DEVICE_NAME` | not run |
+| iOS version, memory, simulator | `Platform.operatingSystemVersion`; `sysctlbyname` through `dart:ffi` for `hw.memsize` and `hw.machine` (an app cannot start `sysctl`) | iOS 27.1 simulator: read as a simulator with the Mac's 137 GB; no `SIMULATOR_*` variable reaches the app, so that check alone missed it |
 
 A probe that fails leaves its field unknown. An unknown macOS version or Linux distribution is untested; on Windows an unknown version is still 10 or later, since Flutter runs on nothing older.

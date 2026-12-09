@@ -18,7 +18,7 @@ On the device (desktop, and Android 10+ phones) the app talks to the QVAC worker
 | Intel Mac | Untested: QVAC documents Apple silicon only ([SUPPORT.md](docs/SUPPORT.md#intel-macs)) | Works |
 | Linux, Windows | Same code path as macOS. Not yet run on those systems. | Same code as macOS. |
 | Android 10+, arm64 phone | **Built, not yet run on a phone:** the worker runs in the app on Bare Kit behind a byte pipe; the arm64 APK builds and carries it ([SUPPORT.md](docs/SUPPORT.md#android)). Older and 32-bit phones and emulators: not supported, with the reason. | Works (HTTP) |
-| iOS | Planned: bare-kit-swift behind the same pipe ([roadmap](docs/ROADMAP.md#phase-3-ios)) | Works (HTTP) |
+| iOS 17+, iPhone and iPad | **Built, run on the simulator, not yet on an iPhone:** the worker runs in the app on Bare Kit (JavaScriptCore, so a free Apple account can sign) behind the same byte pipe; the signed device build carries it ([SUPPORT.md](docs/SUPPORT.md#ios)). iOS 15 and 16: not supported, with the reason. | Works (HTTP) |
 | Web | Not possible: a browser has no Bare runtime | Works (HTTP); the example builds for web |
 
 Every OS, version and CPU, each marked measured or from QVAC's docs, is in [docs/SUPPORT.md](docs/SUPPORT.md). `QvacSupport` applies that table at run time. `connectQvac` runs QVAC on the device only: where it cannot run, it throws `QvacNotSupportedException` with the plain reason, and it never switches to a server by itself (owner decision, 2026-12-09: QVAC's promise is that no data leaves the device).
@@ -182,7 +182,7 @@ dart pub get
 
 1. **Desktop production (in progress):** done: typed Dart generated from the contract, registry models with download progress, the fit check, duplex streams with live transcription, and a signed, sandboxed macOS app that carries Bare and the bundled worker. Left: speech output helpers, the Windows and Linux app folders, CI on three systems.
 2. **Android (built, waiting for a phone):** Bare Kit runs Tether's own Android worker; Kotlin only pipes bytes, so the same Dart `bare-rpc` client runs on every platform. Left: the run on a phone.
-3. **iOS:** bare-kit-swift behind the same byte pipe.
+3. **iOS (built, waiting for the iPhone):** QVAC's iOS worker and add-ons, built with QVAC's own bundler into a Swift package, run on Bare Kit; Swift only pipes bytes. Left: the run on an iPhone.
 4. **Web:** a server the app chooses is the only route today; an in-browser WebGPU engine is a research question for the QVAC team.
 5. **Later:** QVAC's peer-to-peer offload (`startRpcServer` / `discoverRpcServers`) for phones that can run QVAC but are slow.
 

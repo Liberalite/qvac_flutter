@@ -2,6 +2,38 @@
 
 ## Unreleased
 
+iOS on device (roadmap phase 3; built and run on the simulator, not yet on
+an iPhone):
+
+- `dart run qvac:install_ios_runtime <llm|aio>` (package:qvac) builds QVAC's
+  iOS runtime: Tether ships no iOS archive, so it installs `@qvac/sdk` and
+  Tether's iOS add-on packages from npm and has bare-stow, the SDK's bundler,
+  write a Swift package with Bare Kit on JavaScriptCore, the worker bundle,
+  every add-on as an xcframework and its generated harness, then runs QVAC's
+  bundle check. bare-kit-swift 2.6.0 and bare-stow-host-swift 0.2.2 are held
+  exactly.
+- The qvac_flutter plugin has an iOS side (Swift Package Manager): one Swift
+  file starts the worker in the app, pipes its bytes to Dart on the same
+  channels as Android, and refuses below iOS 17 and on the simulator unless
+  the app opts in. Without the runtime the app still builds, and
+  `connectQvac` throws `RUNTIME_NOT_FOUND`.
+- `QvacAndroidWorker` and `QvacAndroidRuntime` are now `QvacMobileWorker`
+  and `QvacMobileRuntime`, for both phones; the old names remain as
+  deprecated typedefs. `QvacMobileRuntime` adds `platform`, `osVersion` and
+  `runtimeContext`; `start` takes `allowSimulator`. On iOS `__init_config`
+  sends the runtime context QVAC's Expo client sends (`runtime:
+  react-native`), so the worker applies its phone limits.
+- `QvacSupport`: iOS 17+ on a real device is documented (on device); the
+  simulator is untested. Memory now counts GB as devices are sold, so a
+  "4 GB" phone such as the iPhone 11 is no longer untested; under 2 GB is
+  not supported (QVAC's minimum). Wording: "This device has 3 GB" instead of
+  "3.0 GB".
+- `detectQvacDevice` on iOS reads memory and the machine with
+  `sysctlbyname` through `dart:ffi`; a simulator is told apart by its
+  machine name, as no `SIMULATOR_*` variable reaches the app.
+- The example has an integration test that starts the real worker, sends a
+  heartbeat and stops it: `flutter test integration_test -d <device>`.
+
 Plain errors (owner, 2026-12-09: "human readable errors"). Every error's
 `message` is now a sentence for people: what happened, then what to do next,
 with no codes in it. Apps branch on `code`; the raw data is in `details`.

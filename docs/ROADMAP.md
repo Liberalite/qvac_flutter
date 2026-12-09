@@ -7,8 +7,8 @@ Sizes are rough estimates for one engineer, not measurements. Each phase ends wi
 ```mermaid
 flowchart LR
   P0["Phase 0<br/>Dart wire client<br/>desktop worker host<br/>server client<br/>Flutter example<br/><b>done</b>"] --> P1["Phase 1<br/>Desktop production<br/>2 to 3 weeks"]
-  P1 --> P2["Phase 2<br/>Android<br/>2 to 3 weeks"]
-  P1 --> P3["Phase 3<br/>iOS<br/>3 to 4 weeks"]
+  P1 --> P2["Phase 2<br/>Android<br/><b>built</b>, waiting for a phone"]
+  P1 --> P3["Phase 3<br/>iOS<br/><b>built</b>, waiting for the iPhone"]
   P2 --> P5["Phase 5<br/>pub.dev 1.0<br/>1 week"]
   P3 --> P5
   P4["Phase 4<br/>Web in-browser<br/>research"] -.-> P5
@@ -71,13 +71,15 @@ Exit test: a signed macOS app and a Windows build download a model, chat, transc
 
 Exit test: a Pixel-class phone loads a 1B model and streams a chat from the same example app.
 
-## Phase 3: iOS
+## Phase 3: iOS (built, run on the simulator, waiting for the iPhone)
 
-| Step | Notes |
+| Step | Status (2026-12-09) |
 |---|---|
-| Embed bare-kit-swift (2.5.0 or newer) and the worker bundle and addons, as QVAC's Expo plugin does (`ios/QvacBareKit`) | JavaScriptCore by default, so any Apple account can sign; V8 needs an extra entitlement |
-| Same byte pipe to Dart over a platform channel | |
-| On device only on iOS 17 or later (arm64); the app itself keeps Flutter's minimum, iOS 15, and iOS 15 and 16 are not supported (the reason is shown). Metal, memory limits, model storage outside iCloud backup | QVAC docs; `QvacSupport` already says so |
+| Does Tether ship an iOS archive, as it ships the Android ones? | **No.** The `sdk-v0.26.0` release has Android, JVM and Python archives only. So the worker is built the way QVAC's Expo plugin builds it, with the same pinned tools: `dart run qvac:install_ios_runtime <llm\|aio>` installs `@qvac/sdk` and Tether's iOS add-on packages from npm (`@qvac/fabric-ios` and four more), and bare-stow, the SDK's bundler, writes one Swift package: Bare Kit, the worker bundle, every add-on as an xcframework, and the harness bare-stow generates for it. Expo's plugin writes Bare Kit and the add-ons the same way (`ios/QvacBareKit`) and runs its JavaScript harness; this one asks bare-stow for the Swift harness instead. QVAC's own bundle check passes for every iPhone and simulator host (Bare 1.40.0). |
+| Embed bare-kit-swift on JavaScriptCore | **Done.** bare-kit-swift 2.6.0 with the `JavaScriptCore` trait, held exactly with bare-stow-host-swift 0.2.2: the newest releases before QVAC 0.26.0 shipped, as on Android. The built app links Apple's JavaScriptCore and carries no extra entitlement, so a free Apple account can sign it. |
+| Same byte pipe to Dart over a platform channel | **Done.** `QvacFlutterPlugin.swift` (one file): start, stop, suspend, resume and the exit report, on the same two channels as Android; one writer task keeps Dart's frames in order. `QvacMobileWorker` (was `QvacAndroidWorker`) is the one Dart transport for both phones; on iOS `__init_config` carries the runtime context QVAC's Expo client sends, so the worker applies its phone limits. Run on the iOS Simulator: the real worker started in the app in 530 to 612 ms, answered a heartbeat through the Swift pipe, and exited with code 0 (`example/integration_test`). |
+| On device only on iOS 17 or later, real device, about 4 GB | **Done.** `QvacSupport`: iOS 17+ on a real iPhone or iPad is documented (on device); iOS 15 and 16 are not supported; the simulator is untested (QVAC's docs disagree on it), so it runs only when the app opts in; under 4 GB (in GB as devices are sold) is untested and under 2 GB not supported. The Swift side checks the version and the simulator again before Bare Kit starts. The app keeps Flutter's minimum, iOS 15. Models live in `Application Support/qvac`, kept out of iCloud and computer backups. |
+| Run on an iPhone | **Open.** The owner's iPhone 11 was not available to Xcode (Developer Mode off or not connected). The signed device build is 164.9 MB with every capability and 60.6 MB with chat and embeddings. |
 
 Exit test: an iPhone runs the example app on device, signed with a free Apple account.
 

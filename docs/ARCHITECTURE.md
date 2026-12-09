@@ -123,6 +123,28 @@ The bridge's add-ons (bare-tcp, bare-dns, bare-os) resolve to the worker's own c
 
 On macOS the example's build phase copies the folder into `Contents/Resources/qvac`, where `QvacRuntime.locate()` looks first, and signs every add-on with the app's identity. The app runs in the App Sandbox; `bare` is signed with exactly `app-sandbox` and `inherit`, so it runs inside the app's sandbox: loopback networking, the app's container as home, and no files outside it.
 
+## 3d. The phones: Bare Kit behind a byte pipe
+
+On Android and iOS the worker runs inside the app on Bare Kit, started by the harness bare-stow generated for it: Tether's own archive on Android, and on iOS the `QvacWorker` Swift package that `install_ios_runtime` builds with QVAC's bundler (Tether ships no iOS archive). The harness also speaks bare-stow's control frames (`configure`, `ready`, `terminate`, `exit`), so the native side hands Dart the bare-rpc stream itself. Kotlin (`QvacFlutterPlugin.kt`) and Swift (`QvacFlutterPlugin.swift`) do the same four things on the same two channels: start and stop the worklet, move bytes on a binary `BasicMessageChannel` (one writer keeps Dart's frames in order), suspend and resume it with the app, and report its exit. Dart's [`QvacMobileWorker`](../packages/qvac_flutter/lib/src/mobile_worker.dart) is the transport for both, with the same `RpcClient` as on desktop.
+
+```mermaid
+sequenceDiagram
+  participant D as Dart (QvacMobileWorker)
+  participant N as Swift or Kotlin plugin
+  participant W as Worklet (Bare Kit) + QVAC worker
+  D->>N: start {startTimeoutMs, graceMs, allowSimulator}
+  N->>N: check the device again (iOS 17, simulator; Android 10, arm64, emulator)
+  N->>W: harness start: configure, wait for ready
+  N->>D: {platform, homeDir, deviceModel, profile}
+  D->>W: bytes: rpc __init_config {homeDir, runtimeContext, config}
+  W->>D: bytes: rpc replies and streams
+  D->>N: stop
+  N->>W: terminate (killed after the grace)
+  N->>D: exit code
+```
+
+On iOS Bare Kit runs on JavaScriptCore, so the app needs no extra entitlement and a free Apple account can sign it (V8 would need extended virtual addressing). `__init_config` carries the runtime context QVAC's own clients send: its Kotlin transport's on Android, its Expo client's on iOS (`runtime: react-native`, which turns on the worker's phone limits).
+
 ## 4. The server route
 
 `qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the web's only route and, anywhere else, an app's explicit choice through `connectQvacServer`: nothing in qvac_flutter switches to it, since prompts then leave the device. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
@@ -157,7 +179,7 @@ Every error's `message` is a plain sentence for people: what happened, then what
 | No runtime installed | `QvacWorkerException(RUNTIME_NOT_FOUND)`; `details['searched']` lists every folder |
 | Bare cannot start, exits early, or misses the deadline | `QvacWorkerException(WORKER_SPAWN_FAILED / WORKER_EXITED / WORKER_TIMEOUT)` with the worker's last 200 output lines |
 | The worker reports an error envelope | `QvacException`: `code` is the contract name for the worker's number (`MODEL_LOAD_FAILED` for 52200), `message` its plain sentence, `details` the whole envelope with the worker's own message |
-| QVAC cannot run on this device, or the Android plugin refuses it (`UNSUPPORTED_DEVICE`) | `QvacNotSupportedException` (`UNSUPPORTED_PLATFORM`) carrying `QvacSupport` and its reason; nothing switches to a server |
+| QVAC cannot run on this device, or the Android or iOS plugin refuses it (`UNSUPPORTED_DEVICE`) | `QvacNotSupportedException` (`UNSUPPORTED_PLATFORM`) carrying `QvacSupport` and its reason; nothing switches to a server |
 | A registry model does not fit (controllers) | the controller's `error` says so in plain words, with the worker's numbers; nothing is downloaded (`MODEL_DOES_NOT_FIT`) |
 | A run is cancelled | its `result` fails with `CANCELLED`; controllers do not show it as an error |
 | The connection drops mid-call | `RpcException(CHANNEL_CLOSED / WORKER_CRASHED)`, `message` plain and `detail` technical; every pending call fails at once |

@@ -54,7 +54,7 @@ class QvacDevice {
 
   @override
   String toString() {
-    final ram = ramBytes == null ? '' : ', ${(ramBytes! / _gib).toStringAsFixed(0)} GB';
+    final ram = ramBytes == null ? '' : ', ${(ramBytes! / 1e9).round()} GB';
     final hw = isTranslated ? ' (on ${hardwareCpu!.name} hardware)' : '';
     return '${os.name} ${osVersion ?? '?'}${linuxDistro == null ? '' : ' ($linuxDistro)'}, ${cpu.name}$hw$ram';
   }
@@ -87,8 +87,6 @@ enum QvacSupportLevel {
   /// qvac_flutter cannot start the worker there yet.
   unsupported,
 }
-
-const int _gib = 1024 * 1024 * 1024;
 
 /// Whether QVAC can run on this device, and why, in plain words.
 ///
@@ -128,11 +126,22 @@ class QvacSupport {
   static QvacSupport check(QvacDevice device) {
     final platform = _platform(device);
     final ram = device.ramBytes;
-    if (platform.onDevice && ram != null && ram < 4 * _gib) {
+    if (!platform.onDevice || ram == null) return platform;
+    // In GB as devices are sold: a "4 GB" iPhone 11 or Android phone reports
+    // less than 4 GiB to apps, and must still count as 4 GB.
+    final gb = (ram / 1e9).round();
+    if (gb < 2) {
+      return QvacSupport(
+        level: QvacSupportLevel.unsupported,
+        reason: 'On-device AI needs at least 2 GB of memory. This device has $gb GB.',
+        device: device,
+      );
+    }
+    if (gb < 4) {
       return QvacSupport(
         level: QvacSupportLevel.untested,
         reason:
-            'On-device AI needs about 4 GB of memory. This device has ${(ram / _gib).toStringAsFixed(1)} GB, '
+            'On-device AI needs about 4 GB of memory. This device has $gb GB, '
             'so it is untested here; small models may still work.',
         device: device,
       );
@@ -203,8 +212,26 @@ class QvacSupport {
 
       case QvacOs.ios:
         if (v != null && v < 17) return say(no, 'On-device AI needs iOS 17 or newer. This device runs iOS $v.');
+        if (d.isPhysicalDevice == false) {
+          // QVAC's platform table lists simulators; its Expo guide says a
+          // physical device is required.
+          return say(
+            QvacSupportLevel.untested,
+            'On-device AI is untested on the iOS Simulator. Try it on an iPhone or iPad with iOS 17 or newer.',
+          );
+        }
         if (d.cpu != QvacCpu.arm64) return say(no, 'On-device AI does not run on this device\'s processor.');
-        return say(no, 'On-device AI is not available on iPhone and iPad in this version yet. It is planned next.');
+        if (v == null || d.isPhysicalDevice == null) {
+          return say(
+            QvacSupportLevel.untested,
+            'This device\'s iOS version could not be read, so on-device AI is untested here.',
+          );
+        }
+        return say(
+          QvacSupportLevel.documented,
+          'On-device AI can run here: QVAC supports iPhones and iPads with iOS 17 or newer. '
+          'This app has not been tested on one yet.',
+        );
 
       case QvacOs.macos:
         if (v != null && v < 13) {

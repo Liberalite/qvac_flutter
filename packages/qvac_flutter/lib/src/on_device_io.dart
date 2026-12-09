@@ -1,8 +1,8 @@
 import 'package:qvac/io.dart';
 
-import 'android_worker.dart';
 import 'backend.dart';
 import 'connection.dart';
+import 'mobile_worker.dart';
 
 /// This device as [QvacSupport] reads it (OS, version, CPU, memory).
 QvacDevice get currentDevice => detectQvacDevice();
@@ -19,10 +19,11 @@ bool get onDeviceSupported => onDeviceSupport.onDevice;
 /// Runs QVAC on this device, and only here.
 ///
 /// Starts the worker when [QvacSupport] says this device runs QVAC (or it is
-/// untested and [allowUntested] is set). Anywhere else it throws
-/// [QvacNotSupportedException] with the plain reason; on Android that
-/// includes the plugin's own check (API level, 64-bit ARM, emulator). A
-/// worker that fails to start throws its [QvacWorkerException].
+/// untested and [allowUntested] is set, such as the iOS Simulator). Anywhere
+/// else it throws [QvacNotSupportedException] with the plain reason; on
+/// Android and iOS that includes the plugin's own check (Android: API level,
+/// 64-bit ARM, emulator; iOS: version, simulator). A worker that fails to
+/// start throws its [QvacWorkerException].
 ///
 /// It never switches to a QVAC server: prompts would then leave the device,
 /// so that route is only ever the app's explicit choice ([connectQvacServer]).
@@ -34,20 +35,22 @@ Future<OnDeviceConnection> connectQvac({
   final here = device ?? currentDevice;
   final support = QvacSupport.check(here);
   if (!support.allows(allowUntested: allowUntested)) throw QvacNotSupportedException(support);
-  if (here.os == QvacOs.android) {
-    // Inside the app on Bare Kit; the worker's output goes to logcat.
-    final QvacAndroidWorker worker;
+  if (here.os == QvacOs.android || here.os == QvacOs.ios) {
+    // Inside the app on Bare Kit; the worker's output goes to logcat or the
+    // Xcode console.
+    final QvacMobileWorker worker;
     try {
-      worker = await QvacAndroidWorker.start(appName: 'qvac_flutter');
+      worker = await QvacMobileWorker.start(appName: 'qvac_flutter', allowSimulator: allowUntested);
     } on QvacWorkerException catch (e) {
       if (e.code != 'UNSUPPORTED_DEVICE') rethrow;
       throw QvacNotSupportedException(_refused(e, here));
     }
+    final os = here.os == QvacOs.ios ? 'iOS' : 'Android';
     return OnDeviceConnection(
       QvacClient(worker),
       support: support,
       description:
-          'On this device: QVAC ${worker.runtime.sdkVersion} worker, Android ${worker.runtime.profileName} runtime',
+          'On this device: QVAC ${worker.runtime.sdkVersion} worker, $os ${worker.runtime.profileName} runtime',
     );
   }
   final worker = await QvacWorker.start(onOutput: onOutput, appName: 'qvac_flutter');
@@ -67,22 +70,31 @@ Future<QvacChatBackend> startOnDevice({void Function(String line)? onOutput, boo
 }
 
 /// The plugin's refusal, worded by [QvacSupport] from the facts it read on
-/// the phone (`Build`), so people see one wording; its own sentence otherwise.
+/// the device (Android's `Build`, iOS's `UIDevice`), so people see one
+/// wording; its own sentence otherwise.
 QvacSupport _refused(QvacWorkerException e, QvacDevice here) {
   final facts = e.details['reason'];
   if (facts is Map) {
-    final phone = QvacDevice(
-      os: QvacOs.android,
-      cpu: facts['is64Bit'] != true
-          ? QvacCpu.arm
-          : facts['arm64'] == true
-          ? QvacCpu.arm64
-          : QvacCpu.x64,
-      osVersion: '${facts['sdkInt']}',
-      ramBytes: here.ramBytes,
-      isPhysicalDevice: facts['emulator'] != true,
-    );
-    final support = QvacSupport.check(phone);
+    final device = here.os == QvacOs.ios
+        ? QvacDevice(
+            os: QvacOs.ios,
+            cpu: here.cpu,
+            osVersion: facts['osVersion'] as String?,
+            ramBytes: (facts['physicalMemory'] as num?)?.toInt() ?? here.ramBytes,
+            isPhysicalDevice: facts['simulator'] != true,
+          )
+        : QvacDevice(
+            os: QvacOs.android,
+            cpu: facts['is64Bit'] != true
+                ? QvacCpu.arm
+                : facts['arm64'] == true
+                ? QvacCpu.arm64
+                : QvacCpu.x64,
+            osVersion: '${facts['sdkInt']}',
+            ramBytes: here.ramBytes,
+            isPhysicalDevice: facts['emulator'] != true,
+          );
+    final support = QvacSupport.check(device);
     if (!support.onDevice) return support;
   }
   return QvacSupport(level: QvacSupportLevel.unsupported, reason: e.message, device: here);

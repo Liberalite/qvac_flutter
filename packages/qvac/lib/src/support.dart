@@ -74,17 +74,17 @@ class QvacNotSupportedException extends QvacException {
 
 /// How sure [QvacSupport] is that QVAC runs on a device.
 enum QvacSupportLevel {
-  /// qvac_flutter has run QVAC on this kind of device and measured it.
+  /// qvac_sdk has run QVAC on this kind of device and measured it.
   measured,
 
-  /// QVAC's own docs list it; qvac_flutter has not run there yet.
+  /// QVAC's own docs list it; qvac_sdk has not run there yet.
   documented,
 
   /// Neither: it may work. An app tries it only when it opts in.
   untested,
 
   /// Below QVAC's minimum, no build of its engine exists for it, or
-  /// qvac_flutter cannot start the worker there yet.
+  /// qvac_sdk cannot start the worker there yet.
   unsupported,
 }
 
@@ -300,7 +300,7 @@ class QvacSupport {
         return say(
           QvacSupportLevel.documented,
           'On-device AI can run on this PC: QVAC supports Windows 10 or newer. '
-          'This app has not been tested on Windows yet.',
+          'It starts on Windows; no model has been run there with this app yet.',
         );
 
       case QvacOs.linux:
@@ -312,7 +312,7 @@ class QvacSupport {
             return say(
               QvacSupportLevel.documented,
               'On-device AI can run on this computer: QVAC supports Ubuntu 22.04 or newer. '
-              'This app has not been tested on Linux yet.',
+              'It starts on Linux; no model has been run there with this app yet.',
             );
           }
           return say(no, 'On-device AI needs Ubuntu 22.04 or newer. This computer runs Ubuntu ${d.osVersion}.');

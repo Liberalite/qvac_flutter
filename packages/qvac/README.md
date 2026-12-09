@@ -6,7 +6,7 @@ Unofficial pure-Dart client for [QVAC](https://qvac.tether.io/), Tether's local-
 - `package:qvac/io.dart` adds desktop support: `QvacWorker` starts the QVAC worker in Bare and talks to it directly, and `QvacServerProcess` starts `qvac serve`.
 
 ```bash
-dart run qvac:install_runtime          # pinned QVAC runtime into ~/.qvac_flutter/runtime
+dart run qvac:install_runtime          # pinned QVAC runtime into ~/.qvac_sdk/runtime
 dart run qvac:bundle_runtime           # self-contained folder for apps: QvacRuntime.bundled(...)
 dart run example/qvac_chat.dart --model /path/to/model.gguf "Hello"
 dart test -x live                      # unit tests

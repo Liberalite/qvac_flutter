@@ -1,9 +1,11 @@
-# qvac_flutter
+# qvac_sdk
 
 **Run [QVAC](https://qvac.tether.io/) local AI from Dart and Flutter.**
 On the device (desktop, and Android 10+ phones) the app talks to the QVAC worker directly, with no Node.js and no HTTP server, and nothing leaves the device. Where QVAC cannot run, `connectQvac` says so with the plain reason. A `qvac serve` server is only ever the app's explicit choice (`connectQvacServer`), and the web's only route.
 
 > Unofficial and community-built. Not made or endorsed by Tether. Preview quality: APIs will change.
+
+Credit where it is due: [`qvac_flutter`](https://pub.dev/packages/qvac_flutter) by SebastianKumor is an earlier community package that brought QVAC to Flutter, with Whisper speech to text as its model package; this one talks to the QVAC worker from pure Dart, covers its whole contract (chat, embeddings, speech in and out, translation, OCR, images and more), and its core, `qvac`, also works without Flutter.
 
 ![The example app on macOS: Qwen3 4B answering on-device through the QVAC worker, 140 tokens per second](docs/images/example-macos-on-device.png)
 
@@ -16,7 +18,7 @@ On the device (desktop, and Android 10+ phones) the app talks to the QVAC worker
 | macOS (Apple silicon) | **Works.** Tested here, including the Flutter app. | **Works.** Tested here. |
 | macOS, x64 app under Rosetta 2 | **Works**, on the GPU: 125 tok/s, measured here | Works |
 | Intel Mac | Untested: QVAC documents Apple silicon only ([SUPPORT.md](docs/SUPPORT.md#intel-macs)) | Works |
-| Linux, Windows | Same code path as macOS. Not yet run on those systems. | Same code as macOS. |
+| Linux, Windows | **The worker starts and answers** on Ubuntu (x64, arm64) and Windows x64, also inside the example app, in CI on every pull request ([SUPPORT.md](docs/SUPPORT.md#ci)). No model run there yet. | Same code as macOS. |
 | Android 10+, arm64 phone | **Built, not yet run on a phone:** the worker runs in the app on Bare Kit behind a byte pipe; the arm64 APK builds and carries it ([SUPPORT.md](docs/SUPPORT.md#android)). Older and 32-bit phones and emulators: not supported, with the reason. | Works (HTTP) |
 | iOS 17+, iPhone and iPad | **Built, run on the simulator, not yet on an iPhone:** the worker runs in the app on Bare Kit (JavaScriptCore, so a free Apple account can sign) behind the same byte pipe; the signed device build carries it ([SUPPORT.md](docs/SUPPORT.md#ios)). iOS 15 and 16: not supported, with the reason. | Works (HTTP) |
 | Web | Not possible: a browser has no Bare runtime | Works (HTTP); the example builds for web |
@@ -34,7 +36,7 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
 | Self-contained runtime folder (Bare, bridge, worker, 37 add-ons, no JavaScript files) | 211.9 MB, built in 2.0 s; warm start 260 ms |
 | macOS example with that folder inside the `.app`, signed | chats: 143 tok/s without the App Sandbox, 130 tok/s with it (one run each); its Bare runs in the app's sandbox |
-| Unit tests (2026-12-09) | 115 (`packages/qvac`) + 17 (`qvac_flutter`) + 4 (example) pass |
+| Unit tests (2026-12-09) | 148 (`packages/qvac`) + 37 (`qvac_sdk`) + 4 (example) pass |
 | Live tests against the real worker (2026-12-09) | 11 pass; 6 more download registry models and are skipped without `QVAC_LIVE_DOWNLOAD=1` (of those, only live transcription has ever run, on 2026-12-08) |
 
 ## How it works
@@ -63,16 +65,16 @@ The official clients hand the worker an inherited socket. Dart's `Process` canno
 ### Desktop, on-device
 
 ```bash
-# once: download the pinned QVAC runtime into ~/.qvac_flutter/runtime (needs npm)
+# once: download the pinned QVAC runtime into ~/.qvac_sdk/runtime (needs npm)
 cd packages/qvac && dart run qvac:install_runtime
 
 # chat from plain Dart with any local GGUF model
 dart run example/qvac_chat.dart --model /path/to/model.gguf "Why run AI on-device?"
 
 # the folder a shipped app carries (Bare + packed bridge + bundled worker, no node_modules),
-# written to ~/.qvac_flutter/bundle/<host>; needs Node.js, downloads nothing
+# written to ~/.qvac_sdk/bundle/<host>; needs Node.js, downloads nothing
 dart run qvac:bundle_runtime
-QVAC_RUNTIME_DIR=~/.qvac_flutter/bundle/darwin-arm64 dart run example/qvac_chat.dart --model /path/to/model.gguf
+QVAC_RUNTIME_DIR=~/.qvac_sdk/bundle/darwin-arm64 dart run example/qvac_chat.dart --model /path/to/model.gguf
 ```
 
 ```dart
@@ -131,7 +133,7 @@ One runnable example per call is in [`packages/qvac/example`](packages/qvac/exam
 
 ### A QVAC server, only by explicit choice
 
-Prompts go to that machine, so qvac_flutter never picks this route for you. It is the web's only route.
+Prompts go to that machine, so qvac_sdk never picks this route for you. It is the web's only route.
 
 ```dart
 import 'package:qvac/qvac.dart';
@@ -145,20 +147,22 @@ await for (final d in server.chatStream(model: 'my-llm', messages: [ChatMessage.
 ### The Flutter example
 
 ```bash
-cd packages/qvac_flutter/example
+cd packages/qvac_sdk/example
 flutter run -d macos   # or windows, linux, chrome, an Android or iOS device
 ```
 
 Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. The other tabs run voice in, voice out and search on one connection: **Run on this device** (`connectQvac`), or **Use this server** when the user picks one (`connectQvacServer`), and **Device** shows what `QvacSupport` says about this machine. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
 
-On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_flutter/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model file must sit inside the app's container, `~/Library/Containers/io.github.liberalite.qvacFlutterExample/Data/`, or come from the QVAC registry.
+On Windows and Linux the example carries its own runtime too: run `dart run qvac:bundle_runtime` once before building, and its CMake ([Windows](packages/qvac_sdk/example/windows/CMakeLists.txt), [Linux](packages/qvac_sdk/example/linux/CMakeLists.txt)) copies that folder to `data/qvac` beside the executable.
+
+On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_sdk/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model file must sit inside the app's container, `~/Library/Containers/io.github.liberalite.qvacSdkExample/Data/`, or come from the QVAC registry.
 
 ## Repository
 
 ```
 packages/qvac/            pure Dart: wire codec, bare-rpc client, typed client, server client,
                           desktop worker host (io.dart), runtime installer, examples, tests
-packages/qvac_flutter/    Flutter: chat backends, QvacChatController, on-device/web switch
+packages/qvac_sdk/    Flutter: chat backends, QvacChatController, on-device/web switch
   example/                chat app for macOS, Windows, Linux, web, Android, iOS
 contract/0.26.0/          the QVAC worker contract (54 methods, 139 types, model catalog) + SHA256SUMS
                           (packages/qvac/tool/generate.dart turns it into lib/src/generated/)
@@ -171,8 +175,8 @@ docs/                     ARCHITECTURE, ROADMAP, SCAN, BENCHMARKS
 ```bash
 dart pub get
 (cd packages/qvac && dart test -x live)                 # unit tests, no runtime needed
-(cd packages/qvac_flutter && flutter test)              # controller tests
-(cd packages/qvac_flutter/example && flutter test)      # widget tests
+(cd packages/qvac_sdk && flutter test)              # controller tests
+(cd packages/qvac_sdk/example && flutter test)      # widget tests
 # against the real worker (needs the runtime and a local GGUF):
 (cd packages/qvac && QVAC_LIVE_MODEL=/path/model.gguf dart test -t live)
 # add QVAC_LIVE_DOWNLOAD=1 to also download QWEN3_600M_INST_Q4 (382 MB), WHISPER_TINY (78 MB) and VAD_SILERO_5_1_2 (0.9 MB)

@@ -291,7 +291,7 @@ const _runBundle = 'Bare.IPC = socket\nawait import(entry)';
 
 String _bridge({required String tcp, required String env, required String run}) =>
     '''
-// Written by package:qvac (qvac_flutter). Connects a QVAC worker to its Dart host.
+// Written by package:qvac (qvac_sdk). Connects a QVAC worker to its Dart host.
 import tcp from $tcp
 import env from $env
 

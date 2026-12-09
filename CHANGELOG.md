@@ -2,6 +2,43 @@
 
 ## Unreleased
 
+Renamed to match Tether's own SDK names (owner decision, 2026-12-09): the
+Flutter package `qvac_flutter` is now `qvac_sdk` (`package:qvac_sdk/qvac_sdk.dart`),
+its plugin class `QvacSdkPlugin`, its channels `qvac_sdk/worker` and
+`qvac_sdk/ipc`, the example `qvac_sdk_example`, the runtime folder
+`~/.qvac_sdk`, and the repository github.com/Liberalite/qvac_sdk. The
+pure-Dart core stays `qvac`. The name `qvac_flutter` on pub.dev belongs to
+another unofficial project.
+
+Desktop runtime on Windows and Linux, and CI on every desktop (roadmap
+phase 1):
+
+- `dart run qvac:bundle_runtime` builds the self-contained runtime folder
+  on whichever computer it runs: darwin-arm64, darwin-x64, win32-x64,
+  linux-x64 and linux-arm64 (it builds for its own computer, as Flutter
+  builds desktop apps).
+- `QvacRuntime.locate()` finds the folder a Windows or Linux Flutter app
+  carries in `data/qvac` beside its executable; the example's CMake copies
+  it there (`QVAC_BUNDLE_DIR` points at another folder).
+- The example's integration test runs on desktop too: the worker starts
+  from the folder the app carries, answers a heartbeat and exits with
+  code 0. Run on macOS 26 here (409 ms).
+- CI: a `runtime` job installs the pinned runtime, makes the folder and
+  starts the worker from each, with no model, on linux-x64, linux-arm64,
+  win32-x64 and darwin-arm64; an `app` job runs the integration test in the
+  example app on Linux and Windows, with no other runtime where the app
+  looks. First run green (run 48274614630): the worker started from the
+  folder in 536 to 854 ms on all four hosts, and in the app in 615 ms on
+  Ubuntu 26.04 and 1300 ms on Windows 10.0.26100; every exit code 0. The
+  folder is 774.8 MB on linux-x64, 489.1 MB on linux-arm64, 630.8 MB on
+  win32-x64 and 211.9 MB on darwin-arm64.
+- `QvacSupport` on Windows and Linux now says the worker starts there and
+  that no model has been run there yet, instead of "not tested".
+- API docs build with no warnings: the generator escapes contract text
+  such as `[0, 1]`, which dartdoc read as links.
+- Roadmap phase 5 prepared: package layout, versioning, and a 1.0
+  checklist.
+
 iOS on device (roadmap phase 3; built and run on the simulator, not yet on
 an iPhone):
 
@@ -12,7 +49,7 @@ an iPhone):
   every add-on as an xcframework and its generated harness, then runs QVAC's
   bundle check. bare-kit-swift 2.6.0 and bare-stow-host-swift 0.2.2 are held
   exactly.
-- The qvac_flutter plugin has an iOS side (Swift Package Manager): one Swift
+- The qvac_sdk plugin has an iOS side (Swift Package Manager): one Swift
   file starts the worker in the app, pipes its bytes to Dart on the same
   channels as Android, and refuses below iOS 17 and on the simulator unless
   the app opts in. Without the runtime the app still builds, and
@@ -89,8 +126,8 @@ fallback either). Breaking:
 Roadmap phase 2: QVAC on Android phones, inside the app. Built and tested
 against a scripted Kotlin side; not yet run on a phone.
 
-- `qvac_flutter` is now a Flutter plugin with an Android side
-  (`QvacFlutterPlugin`, one Kotlin file). It starts the worker from Tether's
+- `qvac_sdk` is now a Flutter plugin with an Android side
+  (`QvacSdkPlugin`, one Kotlin file). It starts the worker from Tether's
   own Android archive (`io.tether:qvac-sdk-android*`, SDK 0.26.0) through the
   harness bare-stow generated for it, and moves the worker's bare-rpc bytes to
   Dart over a binary `BasicMessageChannel`. Nothing else is in Kotlin: the
@@ -110,7 +147,7 @@ against a scripted Kotlin side; not yet run on a phone.
 - `dart run qvac:install_android_runtime [profile] [folder]` downloads one of
   QVAC's Android archives from its GitHub release (they are not on Maven
   Central), checks its SHA-256 and unpacks it into
-  `~/.qvac_flutter/android/0.26.0`. Apps pick the profile with
+  `~/.qvac_sdk/android/0.26.0`. Apps pick the profile with
   `qvacAndroidProfile` (default `llm`) in `android/gradle.properties`.
 - Apps keep minSdk 24: the plugin's manifest overrides the six libraries that
   declare 29. Bare Kit and bare-stow host are held at v0.2.10 and v0.2.3.
@@ -171,10 +208,10 @@ streaming speech.
   `/v1/audio/transcriptions` and `/v1/audio/speech`.
 - Measured: QVAC's Intel macOS build runs under Rosetta 2 on Apple silicon,
   on the GPU, at 125 tok/s with Qwen3 4B.
-- `qvac_flutter`: `connectQvac` runs QVAC on the device when `QvacSupport`
+- `qvac_sdk`: `connectQvac` runs QVAC on the device when `QvacSupport`
   allows it (since made on device only, above).
   `onDeviceStatus`/`onDeviceSupported` now come from `QvacSupport`.
-- `qvac_flutter` controllers for voice in (`QvacVoiceInController`), voice
+- `qvac_sdk` controllers for voice in (`QvacVoiceInController`), voice
   out (`QvacVoiceOutController`) and search (`QvacSearchController`), each on
   either route; a registry model that does not fit is refused before it
   downloads. The example app has a tab per feature and a device page.

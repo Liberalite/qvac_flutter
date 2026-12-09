@@ -4,7 +4,7 @@ description: >-
   worker directly over bare-rpc on desktop, or to a `qvac serve` server
   anywhere, including the web.
 version: 0.1.0-dev.2
-repository: https://github.com/Liberalite/qvac_flutter
+repository: https://github.com/Liberalite/qvac_sdk
 publish_to: none
 
 environment:

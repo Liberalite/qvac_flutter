@@ -119,5 +119,5 @@ dart run qvac:install_runtime
 dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf "In three bullet points: why run AI on-device?"
 QVAC_LIVE_MODEL=/path/to/model.gguf dart test -t live
 dart run qvac:bundle_runtime
-QVAC_LIVE_MODEL=/path/to/model.gguf QVAC_LIVE_BUNDLE=~/.qvac_flutter/bundle/darwin-arm64 dart test -t live
+QVAC_LIVE_MODEL=/path/to/model.gguf QVAC_LIVE_BUNDLE=~/.qvac_sdk/bundle/darwin-arm64 dart test -t live
 ```

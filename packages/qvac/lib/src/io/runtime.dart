@@ -80,10 +80,11 @@ class QvacRuntime {
   /// Finds a runtime, in this order:
   ///  1. `QVAC_RUNTIME_DIR`, a [QvacRuntime.bundled] folder;
   ///  2. `QVAC_SDK_DIR` (an `@qvac/sdk` folder) and optional `QVAC_BARE_PATH`;
-  ///  3. the folder a macOS app carries in `Contents/Resources/qvac`, found
-  ///     from [executable] (default: this process);
+  ///  3. the folder the app carries, found from [executable] (default: this
+  ///     process): `Contents/Resources/qvac` in a macOS app, `data/qvac`
+  ///     beside a Windows or Linux app's executable;
   ///  4. a `node_modules/@qvac/sdk` in [searchFrom] or any parent folder;
-  ///  5. `~/.qvac_flutter/runtime/node_modules/@qvac/sdk`, which
+  ///  5. `~/.qvac_sdk/runtime/node_modules/@qvac/sdk`, which
   ///     `dart run qvac:install_runtime` writes.
   static QvacRuntime locate({String? searchFrom, Map<String, String>? environment, String? executable}) {
     final env = environment ?? Platform.environment;
@@ -129,7 +130,7 @@ class QvacRuntime {
       dir = parent;
     }
     final home = env['HOME'] ?? env['USERPROFILE'];
-    if (home != null) sdks.add(_join(home, '.qvac_flutter/runtime/node_modules/@qvac/sdk'));
+    if (home != null) sdks.add(_join(home, '.qvac_sdk/runtime/node_modules/@qvac/sdk'));
     for (final sdk in sdks) {
       final rt = _installedAt(sdk, env);
       if (rt != null) return rt;
@@ -155,15 +156,20 @@ class QvacRuntime {
     return QvacRuntime(bareExecutable: bare, sdkDir: sdk, nodeModulesDir: nodeModules);
   }
 
-  /// The runtime folder a macOS app carries, `Contents/Resources/qvac`, for
-  /// the app whose main executable is [executable]; null elsewhere.
+  /// The runtime folder an app carries, for the app whose main executable is
+  /// [executable]: `Contents/Resources/qvac` in a macOS app, and `data/qvac`
+  /// beside a Windows or Linux Flutter app's executable (next to its
+  /// `data/flutter_assets`); null elsewhere.
   static String? appBundledDir(String executable) {
     // .../Name.app/Contents/MacOS/Name -> .../Name.app/Contents/Resources/qvac
-    final macOS = File(executable).parent;
-    final contents = macOS.parent;
-    if (_name(macOS.path) != 'MacOS' || _name(contents.path) != 'Contents') return null;
-    if (!_name(contents.parent.path).endsWith('.app')) return null;
-    return _join(contents.path, 'Resources/qvac');
+    final exeDir = File(executable).parent;
+    final contents = exeDir.parent;
+    if (_name(exeDir.path) == 'MacOS' && _name(contents.path) == 'Contents' && _name(contents.parent.path).endsWith('.app')) {
+      return _join(contents.path, 'Resources/qvac');
+    }
+    // .../bundle/name(.exe) -> .../bundle/data/qvac, in a Flutter app only.
+    final data = _join(exeDir.path, 'data');
+    return Directory(_join(data, 'flutter_assets')).existsSync() ? _join(data, 'qvac') : null;
   }
 
   /// The files of a [QvacRuntime.bundled] folder that are not there; empty for

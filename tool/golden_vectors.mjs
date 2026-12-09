@@ -1,7 +1,7 @@
 // Prints the golden byte vectors used by packages/qvac/test/wire_test.dart,
 // encoded by Holepunch's own JS libraries. Run with a runtime's node_modules:
 //
-//   NODE_PATH=~/.qvac_flutter/runtime/node_modules node tool/golden_vectors.mjs
+//   NODE_PATH=~/.qvac_sdk/runtime/node_modules node tool/golden_vectors.mjs
 import { createRequire } from 'node:module'
 import path from 'node:path'
 

@@ -1,6 +1,6 @@
 # Architecture
 
-How `qvac_flutter` reaches a QVAC worker, layer by layer, and why each choice was made. Facts about QVAC come from its 0.26.0 source and docs, listed in [SCAN.md](SCAN.md).
+How `qvac_sdk` reaches a QVAC worker, layer by layer, and why each choice was made. Facts about QVAC come from its 0.26.0 source and docs, listed in [SCAN.md](SCAN.md).
 
 ## 1. What QVAC is underneath
 
@@ -121,11 +121,11 @@ worker/package.json           the SDK version it was built from
 
 The bridge's add-ons (bare-tcp, bare-dns, bare-os) resolve to the worker's own copies, which the tool checks are byte-identical, so each library ships and loads once. `QvacRuntime.bundled(dir)` starts it as `bare bridge.bundle <port> <worker bundle URL>`, with nothing written to disk.
 
-On macOS the example's build phase copies the folder into `Contents/Resources/qvac`, where `QvacRuntime.locate()` looks first, and signs every add-on with the app's identity. The app runs in the App Sandbox; `bare` is signed with exactly `app-sandbox` and `inherit`, so it runs inside the app's sandbox: loopback networking, the app's container as home, and no files outside it.
+The tool builds for the computer it runs on (darwin-arm64, darwin-x64, win32-x64, linux-x64, linux-arm64), since Flutter builds desktop apps only there too. On Windows and Linux the example's CMake copies the folder to `data/qvac` beside the app's executable, where `QvacRuntime.locate()` finds it (next to `data/flutter_assets`). On macOS the example's build phase copies the folder into `Contents/Resources/qvac`, where `QvacRuntime.locate()` looks first, and signs every add-on with the app's identity. The app runs in the App Sandbox; `bare` is signed with exactly `app-sandbox` and `inherit`, so it runs inside the app's sandbox: loopback networking, the app's container as home, and no files outside it.
 
 ## 3d. The phones: Bare Kit behind a byte pipe
 
-On Android and iOS the worker runs inside the app on Bare Kit, started by the harness bare-stow generated for it: Tether's own archive on Android, and on iOS the `QvacWorker` Swift package that `install_ios_runtime` builds with QVAC's bundler (Tether ships no iOS archive). The harness also speaks bare-stow's control frames (`configure`, `ready`, `terminate`, `exit`), so the native side hands Dart the bare-rpc stream itself. Kotlin (`QvacFlutterPlugin.kt`) and Swift (`QvacFlutterPlugin.swift`) do the same four things on the same two channels: start and stop the worklet, move bytes on a binary `BasicMessageChannel` (one writer keeps Dart's frames in order), suspend and resume it with the app, and report its exit. Dart's [`QvacMobileWorker`](../packages/qvac_flutter/lib/src/mobile_worker.dart) is the transport for both, with the same `RpcClient` as on desktop.
+On Android and iOS the worker runs inside the app on Bare Kit, started by the harness bare-stow generated for it: Tether's own archive on Android, and on iOS the `QvacWorker` Swift package that `install_ios_runtime` builds with QVAC's bundler (Tether ships no iOS archive). The harness also speaks bare-stow's control frames (`configure`, `ready`, `terminate`, `exit`), so the native side hands Dart the bare-rpc stream itself. Kotlin (`QvacSdkPlugin.kt`) and Swift (`QvacSdkPlugin.swift`) do the same four things on the same two channels: start and stop the worklet, move bytes on a binary `BasicMessageChannel` (one writer keeps Dart's frames in order), suspend and resume it with the app, and report its exit. Dart's [`QvacMobileWorker`](../packages/qvac_sdk/lib/src/mobile_worker.dart) is the transport for both, with the same `RpcClient` as on desktop.
 
 ```mermaid
 sequenceDiagram
@@ -147,7 +147,7 @@ On iOS Bare Kit runs on JavaScriptCore, so the app needs no extra entitlement an
 
 ## 4. The server route
 
-`qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the web's only route and, anywhere else, an app's explicit choice through `connectQvacServer`: nothing in qvac_flutter switches to it, since prompts then leave the device. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
+`qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the web's only route and, anywhere else, an app's explicit choice through `connectQvacServer`: nothing in qvac_sdk switches to it, since prompts then leave the device. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.
 
 ## 5. The SDK layer and the Flutter layer
 
@@ -166,13 +166,13 @@ flowchart TB
   FIT["QvacSupport.checkFit<br/>(the worker's assessModelFit)"] -. "before a registry model loads" .- OD
 ```
 
-[`connectQvac`](../packages/qvac_flutter/lib/src/on_device_io.dart) asks [`QvacSupport`](../packages/qvac/lib/src/support.dart) first and starts the worker only where QVAC is measured or documented to run ([SUPPORT.md](SUPPORT.md)); every other device gets `QvacNotSupportedException` with the reason, and a worker that fails to start throws its own error. Nothing switches to a server by itself: QVAC's promise is that no data leaves the device, so a server is only the app's explicit choice (`connectQvacServer`). Each controller switches on the sealed connection, so one controller serves both routes: on device it uses the worker's streaming calls, on a server the OpenAI routes (`/v1/audio/transcriptions`, `/v1/audio/speech`, `/v1/embeddings`). The controllers never close the connection; whoever made it does.
+[`connectQvac`](../packages/qvac_sdk/lib/src/on_device_io.dart) asks [`QvacSupport`](../packages/qvac/lib/src/support.dart) first and starts the worker only where QVAC is measured or documented to run ([SUPPORT.md](SUPPORT.md)); every other device gets `QvacNotSupportedException` with the reason, and a worker that fails to start throws its own error. Nothing switches to a server by itself: QVAC's promise is that no data leaves the device, so a server is only the app's explicit choice (`connectQvacServer`). Each controller switches on the sealed connection, so one controller serves both routes: on device it uses the worker's streaming calls, on a server the OpenAI routes (`/v1/audio/transcriptions`, `/v1/audio/speech`, `/v1/embeddings`). The controllers never close the connection; whoever made it does.
 
 `connectQvac` and `startOnDevice` come from a conditional import: on the web `connectQvac` throws `QvacNotSupportedException` (a browser has no runtime for the worker), so a web build never pulls in `dart:io`. Stats in the UI say who measured them: the worker's own counters on device, or the app's clock over HTTP.
 
 ## 6. Error model
 
-Every error's `message` is a plain sentence for people: what happened, then what to do next, with no codes in it ("On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8."). Apps branch on `code`; the raw data (the worker's own words, an HTTP status, the folders searched, an exit code) is in `details`, and `toString()` keeps code and raw words for logs. One table in [`errors.dart`](../packages/qvac/lib/src/errors.dart) words every code; `QvacSupport` words every device; the Android plugin sends the facts it read and Dart words them through `QvacSupport`, so each sentence has one source. `plainError(e)` in qvac_flutter turns anything else into a sentence too.
+Every error's `message` is a plain sentence for people: what happened, then what to do next, with no codes in it ("On-device AI needs Android 10 or newer on a 64-bit phone. This phone runs Android 8."). Apps branch on `code`; the raw data (the worker's own words, an HTTP status, the folders searched, an exit code) is in `details`, and `toString()` keeps code and raw words for logs. One table in [`errors.dart`](../packages/qvac/lib/src/errors.dart) words every code; `QvacSupport` words every device; the Android plugin sends the facts it read and Dart words them through `QvacSupport`, so each sentence has one source. `plainError(e)` in qvac_sdk turns anything else into a sentence too.
 
 | Where it fails | What the app gets |
 |---|---|

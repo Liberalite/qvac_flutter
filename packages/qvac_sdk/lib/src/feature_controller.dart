@@ -113,7 +113,7 @@ abstract class QvacFeatureController extends ChangeNotifier {
     modelId = null;
     modelSource = null;
     connection.trackModel(id, null);
-    if (!_disposed) notifyListeners();
+    notifyListeners();
     if (connection case OnDeviceConnection(:final client)) {
       await client.unloadModel(id).catchError((Object _) {});
     }
@@ -148,7 +148,7 @@ abstract class QvacFeatureController extends ChangeNotifier {
 
   void _onProgress(ModelProgress p) {
     progress = p.percentage;
-    if (!_disposed) notifyListeners();
+    notifyListeners();
   }
 
   void _replace(String id, String source) {
@@ -178,7 +178,7 @@ abstract class QvacFeatureController extends ChangeNotifier {
     } finally {
       busy = false;
       progress = null;
-      if (!_disposed) notifyListeners();
+      notifyListeners();
     }
   }
 
@@ -195,7 +195,7 @@ abstract class QvacFeatureController extends ChangeNotifier {
     final run = start(deviceClient(), requireModel());
     final sub = run.listen((item) {
       onItem?.call(item);
-      if (!_disposed) notifyListeners();
+      notifyListeners();
     }, onError: (Object _) {}); // the result carries the same error
     _stop = sub.cancel;
     return run.result;
@@ -224,7 +224,7 @@ abstract class QvacFeatureController extends ChangeNotifier {
     } finally {
       _stop = null;
       running = false;
-      if (!_disposed) notifyListeners();
+      notifyListeners();
     }
   }
 
@@ -233,6 +233,13 @@ abstract class QvacFeatureController extends ChangeNotifier {
     final stop = _stop;
     _stop = null;
     await stop?.call();
+  }
+
+  /// Tells listeners, unless this controller was disposed: a call that
+  /// ends after its page went away changes nothing on screen.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
   }
 
   /// Clears [error].
@@ -244,7 +251,10 @@ abstract class QvacFeatureController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
-    unawaited(stop());
+    // This controller's own run only: a subclass ends what it started itself.
+    final stop = _stop;
+    _stop = null;
+    if (stop != null) unawaited(stop());
     unawaited(unloadModel());
     super.dispose();
   }

@@ -48,7 +48,7 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
 | Self-contained runtime folder (Bare, bridge, worker, 37 add-ons, no JavaScript files) | 211.9 MB, built in 2.0 s; warm start 260 ms |
 | macOS example with that folder inside the `.app`, signed | chats: 143 tok/s without the App Sandbox, 130 tok/s with it (one run each); its Bare runs in the app's sandbox |
-| Unit tests (2026-12-09) | 255 (`packages/qvac`) + 80 (`qvac_sdk`) + 6 (example) + 6 (`qvac_sdk_platform_interface`) + 4 (`qvac_sdk_android`) + 4 (`qvac_sdk_ios`) + 2 (`qvac_sdk_desktop`) + 12 (`qvac_cli`) + 8 (`dartantic_qvac`) pass |
+| Unit tests (2026-12-09) | 255 (`packages/qvac`) + 82 (`qvac_sdk`) + 6 (example) + 6 (`qvac_sdk_platform_interface`) + 4 (`qvac_sdk_android`) + 4 (`qvac_sdk_ios`) + 2 (`qvac_sdk_desktop`) + 12 (`qvac_cli`) + 8 (`dartantic_qvac`) pass |
 | Live tests against the real worker (2026-12-09) | 45 of 45 pass with a local Qwen3 4B and the approved downloads (`QVAC_LIVE_DOWNLOAD=1`, 1.6 GB); the methods whose models were not approved are listed with their sizes in [docs/COVERAGE.md](docs/COVERAGE.md) |
 
 ## How it works

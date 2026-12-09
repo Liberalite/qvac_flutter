@@ -61,6 +61,32 @@ void main() {
       expect(connection.loadedModels, isEmpty);
     });
 
+    test('disposing while a call runs stops it in the worker, and nothing is heard after', () async {
+      final worker = FakeWorker(reply: baseReply, frames: (_) => null);
+      final c = QvacImageController(onDevice(worker));
+      await c.loadModel('/models/sd.gguf');
+      final running = c.generate('a fox');
+      await Future<void>.delayed(Duration.zero);
+      c.dispose();
+      await running.timeout(const Duration(milliseconds: 200));
+      expect(worker.cancelled, 1);
+      expect(_types(worker), ['loadModel', 'diffusionStream', 'unloadModel']);
+    });
+
+    test('disposing voice in while it listens throws nothing', () async {
+      final worker = FakeWorker(reply: baseReply, frames: (_) => null);
+      final voice = QvacVoiceInController(onDevice(worker));
+      await voice.loadModel('/models/ggml-tiny.bin');
+      final mic = StreamController<List<int>>();
+      final listening = voice.listen(mic.stream);
+      await Future<void>.delayed(Duration.zero);
+      voice.dispose();
+      await Future<void>.delayed(Duration.zero);
+      expect(worker.cancelled, 1);
+      await mic.close();
+      listening.ignore();
+    });
+
     test('loading another model unloads the first', () async {
       final worker = FakeWorker(
         reply: (p) =>

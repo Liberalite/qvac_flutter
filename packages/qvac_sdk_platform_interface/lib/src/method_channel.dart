@@ -15,6 +15,10 @@ import 'platform.dart';
 ///
 /// It starts no worker process: [startProcessWorker] answers null.
 class MethodChannelQvacSdk extends QvacSdkPlatform {
+  /// The implementation over the three channels; the native platform
+  /// packages extend it.
+  MethodChannelQvacSdk();
+
   static const MethodChannel _control = MethodChannel('qvac_sdk/worker');
   static const BasicMessageChannel<ByteData?> _ipc = BasicMessageChannel<ByteData?>('qvac_sdk/ipc', BinaryCodec());
   static const MethodChannel _files = MethodChannel('qvac_sdk/files');

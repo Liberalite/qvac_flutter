@@ -15,6 +15,7 @@ import 'method_channel.dart';
 /// [resumePipe] and [stopPipe] follow the app (Android and iOS). `qvac_sdk`
 /// runs the same `bare-rpc` client over either.
 abstract class QvacSdkPlatform extends PlatformInterface {
+  /// For subclasses: a platform package's implementation.
   QvacSdkPlatform() : super(token: _token);
 
   static final Object _token = Object();

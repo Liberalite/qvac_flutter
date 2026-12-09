@@ -89,16 +89,33 @@ QVAC has no browser runtime today; a web app reaches QVAC only through a server 
 
 ## Phase 5: 1.0 on pub.dev (0.1.0 ready 2026-12-09; publishing is the owner's call)
 
-### 0.1.0: four packages, ready for pub.dev
+### 0.1.0: eight packages, ready for pub.dev
 
-| Package | What it is | pana (2026-12-09) |
-|---|---|---|
-| `qvac` | the pure-Dart core | 150 / 160; the 10 missing need this branch on GitHub's `main` (pana reads the pubspec there) |
-| `qvac_sdk` | the Flutter SDK | 130 / 160 against the local `qvac`; 5 of 6 platforms |
-| `qvac_cli` (new) | the terminal tool: `setup`, `chat`, `transcribe`, `models`, `fit`, `bench` | 130 / 160 against the local `qvac` |
-| `dartantic_qvac` (new) | a dartantic_ai provider: `Agent('qvac:...')` | 130 / 160 against the local `qvac` |
+| Package | What it is | pana (2026-12-09) | Platforms |
+|---|---|---|---|
+| `qvac` | the pure-Dart core | **160 / 160** | 6 of 6 |
+| `qvac_sdk` | the Flutter SDK apps depend on | 140 / 160 | 5 of 6 (not the web, where a server is the only route) |
+| `qvac_sdk_platform_interface` (new) | the contract the platform packages implement | 130 / 160 | 6 of 6 |
+| `qvac_sdk_android` (new) | the Kotlin plugin | 130 / 160 | Android |
+| `qvac_sdk_ios` (new) | the Swift plugin and the Files picker | 130 / 160 | iOS |
+| `qvac_sdk_desktop` (new) | the Bare process host; the macOS Open panel | 130 / 160 | macOS, Windows, Linux |
+| `qvac_cli` | the terminal tool: `setup`, `chat`, `transcribe`, `models`, `fit`, `bench` | 140 / 160 | 5 of 6 |
+| `dartantic_qvac` | a dartantic_ai provider: `Agent('qvac:...')` | 140 / 160 | 5 of 6 |
 
-The three that depend on `qvac` cannot resolve on their own until `qvac` is on pub.dev, so pana scored copies that point at the local `qvac`. Their 30 missing points are that measuring setup (a path dependency, 20) and the `main` check (10); every other section scored full. Publish `qvac` first, then the other three.
+The seven that depend on another package here cannot resolve on their own until it is on pub.dev, so pana (0.23.19) scored copies that point at the local packages by path. Every missing point is that measuring setup or not yet on GitHub: 20 for the path dependencies (pana's only analysis findings), and for the four new packages 10 for the repository check, which reads their pubspec from GitHub's `main` (they reach `main` when this branch merges). Every other section scored full. `dart doc --dry-run`: 0 warnings and 0 errors in all eight.
+
+Publishing order (each needs the ones before it on pub.dev; the owner runs these, in each package's folder):
+
+```bash
+cd packages/qvac && dart pub publish --dry-run && dart pub publish
+cd ../qvac_sdk_platform_interface && dart pub publish --dry-run && dart pub publish
+cd ../qvac_sdk_android && dart pub publish --dry-run && dart pub publish
+cd ../qvac_sdk_ios && dart pub publish --dry-run && dart pub publish
+cd ../qvac_sdk_desktop && dart pub publish --dry-run && dart pub publish
+cd ../qvac_sdk && dart pub publish --dry-run && dart pub publish
+cd ../qvac_cli && dart pub publish --dry-run && dart pub publish
+cd ../dartantic_qvac && dart pub publish --dry-run && dart pub publish
+```
 
 
 ### Package layout
@@ -132,18 +149,19 @@ Each desktop app still copies the runtime folder itself (the example: an Xcode b
 | Item | State (2026-12-09) |
 |---|---|
 | Package names | **Decided** (owner, 2026-12-09): `qvac` for the pure-Dart core and `qvac_sdk` for the Flutter package, matching Tether's own SDK names; both were free on pub.dev on 2026-12-09. The repository becomes github.com/Liberalite/qvac_sdk (the owner renames it on GitHub). Both packages keep saying they are unofficial and not affiliated with Tether. `qvac_flutter` on pub.dev is another unofficial project (github.com/SebastianKumor/qvac_flutter: 0.3.0, published 2026-11-03, with `qvac_flutter_whisper`). |
-| API docs | **Done.** `dart doc --dry-run`: 0 warnings in all four packages. The 5 in `qvac` came from contract text such as `[0, 1]` read as links; the generator now escapes it. |
-| An example per capability | **Done.** `packages/qvac/example`: chat, transcription, speech, translation, OCR, diffusion, fine-tuning, search, registry, device check, server chat; the Flutter example app: chat, voice in, voice out, search. |
-| CI | **Done.** Analyze, unit tests, the web build, contract checksums, the worker started on four desktop hosts, the example app on Linux and Windows, and the `qvac_cli` and `dartantic_qvac` tests. No model runs in CI yet: that waits for the owner's OK to download one (name, source, size). |
-| `publish_to: none`, path dependency, version | **Done.** Removed; every package is 0.1.0; the other three depend on `qvac: 0.1.0`, which the workspace resolves to the local package. Each has its own README (full links), CHANGELOG, LICENSE and example. |
-| Platforms on pub.dev | **Done.** pana: `qvac` 6 of 6 platforms; `qvac_sdk` 5 of 6 (iOS, Android, macOS, Windows, Linux) after it declared macOS, Windows and Linux (`QvacSdkDesktop`, Dart only); the web route (a server the app chooses) is not a declared plugin platform. |
+| API docs | **Done.** `dart doc --dry-run`: 0 warnings in all eight packages (2026-12-09). The 5 in `qvac` came from contract text such as `[0, 1]` read as links; the generator now escapes it. |
+| An example per capability | **Done.** `packages/qvac/example`: chat, transcription, speech, translation, OCR, diffusion, fine-tuning, search, registry, device check, server chat; the Flutter example app: a screen for every feature (chat, translation, search, voice in and out, music, images, upscaling, reading text, classification, video, worlds, model downloads, status, device). |
+| CI | **Done.** Analyze, unit tests, the web build, contract checksums, the worker started on four desktop hosts, the example app on Linux and Windows, the `qvac_cli` and `dartantic_qvac` tests, and the four platform packages' tests. No model runs in CI yet: that waits for the owner's OK to download one (name, source, size). |
+| `publish_to: none`, path dependency, version | **Done.** Removed; all eight packages are 0.1.0 and depend on each other with `^0.1.0`, which the workspace resolves to the local packages. Each has its own README (full links), CHANGELOG, LICENSE and example. |
+| Platforms on pub.dev | **Done.** pana: `qvac` 6 of 6 platforms; `qvac_sdk` 5 of 6 (iOS, Android, macOS, Windows, Linux) through its endorsed platform packages; the web route (a server the app chooses) is not a declared plugin platform. |
 | Pub points (pana) | **Measured**, in the table above. |
-| `dart pub publish --dry-run` | **The owner runs it.** The local guard counts a dry run as a release and opens only on words the owner types. In each of `packages/qvac`, `packages/qvac_sdk`, `packages/qvac_cli`, `packages/dartantic_qvac`: `dart pub publish --dry-run`. |
-| Dependency versions | **Done** (owner decision, 2026-12-09): the four published packages take caret ranges (`^3.0.8`, `^1.6.0`, `^2.7.0`, `^4.0.1`, `qvac: ^0.1.0`); dev dependencies and the example app keep exact pins. The lockfile did not change. |
+| `dart pub publish --dry-run` | **The owner runs it.** The local guard counts a dry run as a release and opens only on words the owner types. The commands, in publishing order, are under the pana table above. |
+| Dependency versions | **Done** (owner decision, 2026-12-09): every published package takes caret ranges (`^3.0.8`, `^1.6.0`, `^2.7.0`, `^4.0.1`, `plugin_platform_interface: ^2.1.8`, and `^0.1.0` for the packages here); dev dependencies and the example app keep exact pins. The lockfile gained only `plugin_platform_interface` 2.1.8. |
 | Contract coverage | **Done:** 54 of 54 methods have a typed function; [COVERAGE.md](COVERAGE.md); a test keeps it at 100%. |
 | LICENSE, NOTICE | Apache-2.0, present. |
-| CHANGELOG | **Done.** One per package at 0.1.0; the repository CHANGELOG keeps the history. |
-| Open before 1.0 | Android never run on a phone; iOS not yet run on an iPhone; Developer ID signing and notarization on macOS; a model file picker for sandboxed apps. |
+| CHANGELOG | **Done.** One per package at 0.1.0, the four new ones included; the repository CHANGELOG keeps the history. |
+| Model file picker for sandboxed apps | **Built, not yet run by hand** (2026-12-09). `QvacFilePicker`: the Open panel with read-only security-scoped bookmarks on macOS (`qvac_sdk_desktop`) and the Files picker with bookmarks on iOS (`qvac_sdk_ios`); the example's Chat screen has **Choose a file** and reopens the last model on the next launch. Unit-tested against a scripted native side; both signed builds carry it (the sandboxed macOS app with `files.user-selected.read-only` and `files.bookmarks.app-scope`). Not measured: picking the Qwen3 4B GGUF in the sandboxed app, loading it in the worker (a Bare process that inherits the app's sandbox) before and after the worker started, and reopening it after a relaunch. That run drives the Open panel and waits for the owner's OK for computer use. |
+| Open before 1.0 | Android never run on a phone; iOS not yet run on an iPhone; Developer ID signing and notarization on macOS; the file picker's live run on macOS. |
 
 ## Later
 

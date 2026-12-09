@@ -9,3 +9,5 @@ node_modules/
 coverage/
 # local benchmark output
 bench/out/
+# dart doc output
+doc/api/

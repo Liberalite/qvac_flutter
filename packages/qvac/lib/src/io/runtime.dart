@@ -164,7 +164,9 @@ class QvacRuntime {
     // .../Name.app/Contents/MacOS/Name -> .../Name.app/Contents/Resources/qvac
     final exeDir = File(executable).parent;
     final contents = exeDir.parent;
-    if (_name(exeDir.path) == 'MacOS' && _name(contents.path) == 'Contents' && _name(contents.parent.path).endsWith('.app')) {
+    if (_name(exeDir.path) == 'MacOS' &&
+        _name(contents.path) == 'Contents' &&
+        _name(contents.parent.path).endsWith('.app')) {
       return _join(contents.path, 'Resources/qvac');
     }
     // .../bundle/name(.exe) -> .../bundle/data/qvac, in a Flutter app only.

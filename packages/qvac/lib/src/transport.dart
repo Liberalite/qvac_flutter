@@ -15,6 +15,11 @@ abstract interface class QvacTransport {
   /// Server-stream: every response frame until the worker ends the stream.
   Stream<Map<String, Object?>> callStream(Map<String, Object?> payload);
 
+  /// Duplex: sends [payload] as the first chunk, then every chunk of
+  /// [upstream] (audio, text deltas), and yields the worker's replies.
+  /// Cancelling the reply stream stops both directions.
+  Stream<Map<String, Object?>> callDuplex(Map<String, Object?> payload, Stream<List<int>> upstream);
+
   Future<void> close();
 }
 
@@ -39,6 +44,50 @@ class RpcJsonTransport implements QvacTransport {
       rpc.requestWithResponseStream(0, utf8.encode(jsonEncode(payload))).transform(_NewlineJson());
 
   @override
+  Stream<Map<String, Object?>> callDuplex(Map<String, Object?> payload, Stream<List<int>> upstream) {
+    late final StreamController<Map<String, Object?>> out;
+    StreamSubscription<List<int>>? up;
+    StreamSubscription<Map<String, Object?>>? down;
+    out = StreamController<Map<String, Object?>>(
+      onListen: () {
+        final RpcDuplex duplex;
+        try {
+          duplex = rpc.requestDuplex(0);
+        } on Object catch (e, st) {
+          out
+            ..addError(e, st)
+            ..close();
+          return;
+        }
+        final requestStream = duplex.requestStream..write(utf8.encode(jsonEncode(payload)));
+        up = upstream.listen(
+          requestStream.write,
+          onDone: requestStream.end,
+          onError: (Object e, StackTrace st) {
+            requestStream.destroy();
+            out.addError(e, st);
+          },
+        );
+        down = duplex.responses
+            .transform(_NewlineJson())
+            .listen(
+              out.add,
+              onError: out.addError,
+              onDone: () async {
+                await up?.cancel();
+                await out.close();
+              },
+            );
+      },
+      onCancel: () async {
+        await up?.cancel();
+        await down?.cancel();
+      },
+    );
+    return out.stream;
+  }
+
+  @override
   Future<void> close() async {
     rpc.close();
     await _onClose?.call();
@@ -55,24 +104,50 @@ Map<String, Object?> _decodeObject(List<int> bytes) {
 }
 
 /// Splits byte chunks on newlines and decodes each line as a JSON object.
+///
+/// Written with a controller, not `async*`: an `async*` body only sees a
+/// cancel at its next `yield`, so cancelling a quiet stream would hang.
 class _NewlineJson extends StreamTransformerBase<Uint8List, Map<String, Object?>> {
   @override
-  Stream<Map<String, Object?>> bind(Stream<Uint8List> stream) async* {
+  Stream<Map<String, Object?>> bind(Stream<Uint8List> stream) {
     final buffer = BytesBuilder(copy: true);
-    await for (final chunk in stream) {
-      var start = 0;
-      for (var i = 0; i < chunk.length; i++) {
-        if (chunk[i] != 0x0a) continue;
-        buffer.add(Uint8List.sublistView(chunk, start, i));
-        final line = buffer.takeBytes();
-        start = i + 1;
-        if (_isBlank(line)) continue;
-        yield _decodeObject(line);
+    StreamSubscription<Uint8List>? sub;
+    late final StreamController<Map<String, Object?>> out;
+
+    void emit(List<int> line) {
+      if (_isBlank(line)) return;
+      try {
+        out.add(_decodeObject(line));
+      } on Object catch (e, st) {
+        out.addError(e, st);
       }
-      if (start < chunk.length) buffer.add(Uint8List.sublistView(chunk, start));
     }
-    final rest = buffer.takeBytes();
-    if (!_isBlank(rest)) yield _decodeObject(rest);
+
+    out = StreamController<Map<String, Object?>>(
+      onListen: () {
+        sub = stream.listen(
+          (chunk) {
+            var start = 0;
+            for (var i = 0; i < chunk.length; i++) {
+              if (chunk[i] != 0x0a) continue;
+              buffer.add(Uint8List.sublistView(chunk, start, i));
+              emit(buffer.takeBytes());
+              start = i + 1;
+            }
+            if (start < chunk.length) buffer.add(Uint8List.sublistView(chunk, start));
+          },
+          onError: out.addError,
+          onDone: () {
+            emit(buffer.takeBytes());
+            out.close();
+          },
+        );
+      },
+      onPause: () => sub?.pause(),
+      onResume: () => sub?.resume(),
+      onCancel: () => sub?.cancel(),
+    );
+    return out.stream;
   }
 
   static bool _isBlank(List<int> bytes) => bytes.every((b) => b == 0x20 || b == 0x09 || b == 0x0d);

@@ -42,15 +42,15 @@ The native code stays small: start the worklet, move bytes, stop it. Types, stre
 - [x] `qvac_flutter`: chat backends, `QvacChatController`, example app that builds for macOS and web
 - [x] Pinned runtime installer, contract snapshot with checksums, live tests against the real worker
 
-## Phase 1: desktop production
+## Phase 1: desktop production (in progress)
 
-| Step | Why |
+| Step | Status (2026-12-08) |
 |---|---|
-| Generate typed Dart from `contract/<version>` (requests, responses, events, model constants, error codes) | the official clients are generated the same way; ends hand-written payloads |
-| Bundle Bare, the worker and its addons inside the app (`qvac bundle sdk`, or a Dart build hook) | no npm on users' machines; App Sandbox and notarization on macOS |
-| `loadModel` with progress, registry downloads, `assessModelFit` before a download | real first-run experience on a phone-sized disk |
-| Duplex methods: `transcribeStream`, `textToSpeechStream` (needs `create_bidirectional_stream` in `RpcClient`) | voice in and out |
-| CI on macOS, Windows and Linux with a tiny model, cached | proves the "same code path" rows of the README table |
+| Generate typed Dart from `contract/<version>` | **Done.** `tool/generate.dart` writes `QvacApi` (54 methods + 3 progress variants), `QvacMethod`, 26 vocabularies, error codes and 531 `QvacModels`; a test fails on drift. Typed *response* classes are still maps. |
+| `loadModel` with progress, registry downloads, `assessModelFit` | **Done.** Fit check verified live; the progress callback verified against a local load and in unit tests; a registry download ran once (Whisper Tiny). |
+| Duplex streams (`transcribeStream`, `textToSpeechStream`, ...) | **Done for transcription**, verified live. `textToSpeechStream` is callable through `client.api`; a typed helper and a live test are next. |
+| Bundle Bare, the worker and its addons inside the app | **Spike works:** a `qvac bundle sdk` worker (12 MB script + 157 MB add-ons on macOS) runs from Dart through the bridge (`QvacRuntime.workerBundle`), warm start 263 ms. Left: pack the bridge's own two modules, place Bare and the bundle in the `.app`, sign every add-on, keep the App Sandbox on. |
+| CI on macOS, Windows and Linux with a tiny model, cached | Not started. |
 
 Exit test: a signed macOS app and a Windows build download a model, chat, transcribe and speak, with no runtime installed beforehand.
 

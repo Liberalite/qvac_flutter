@@ -22,6 +22,15 @@ Speed and first token are the worker's own `completionStats`. A one-token reply'
 | start, heartbeat, load, stream a reply, unload, close, process exits | pass |
 | cancel a reply after 5 deltas, then heartbeat and a second reply on the same worker | pass |
 
+## Phase 1 additions
+
+| Run | Result |
+|---|---|
+| Live transcription: macOS `say` speech, 16 kHz f32le, sent in 100 ms chunks to Whisper Tiny with Silero VAD | text: "The quick brown fox jumps over the lazy dog." |
+| Worker from a `qvac bundle sdk` bundle, through the Dart bridge | first ever start 8,774 ms (cold disk and macOS first-run checks of the add-ons), then 263 ms and 265 ms |
+| Worker from installed `node_modules`, same session | 514 ms |
+| `assessModelFit` for `QWEN3_600M_INST_Q4`, no download | answers with a verdict |
+
 ## The server route
 
 | Run | Result |

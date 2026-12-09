@@ -10,7 +10,18 @@ const String supportedSdkVersion = '0.26.0';
 /// installed `@qvac/sdk` (with its `node_modules`, which hold the native
 /// engines and the Bare modules the bridge imports).
 class QvacRuntime {
-  const QvacRuntime({required this.bareExecutable, required this.sdkDir, required this.nodeModulesDir});
+  const QvacRuntime({
+    required this.bareExecutable,
+    required this.sdkDir,
+    required this.nodeModulesDir,
+    this.workerBundle,
+  });
+
+  /// A worker made by `qvac bundle sdk` (an `index.bundle` with its
+  /// `index.bundle.d/` add-ons beside it). When set, the bridge runs this
+  /// bundle instead of the installed SDK's worker: the shape a shipped app
+  /// carries, with no `node_modules` of the SDK at all.
+  final String? workerBundle;
 
   /// The `bare` binary, normally `bare-sidecar`'s prebuild for this host.
   final String bareExecutable;

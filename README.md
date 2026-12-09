@@ -26,8 +26,10 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Worker start, from Dart | 519 ms |
 | Load Qwen3 4B Q4 (2.5 GB GGUF) | 4.2 s |
 | Generation, Qwen3 4B | 140 to 147 tok/s; first token 39 to 42 ms |
-| Unit tests | 48 (`packages/qvac`) + 4 (`qvac_flutter`) + 2 (example) pass |
-| Live tests against the real worker | 2 of 2 pass, including cancelling mid-reply and reusing the worker |
+| Live transcription (Whisper Tiny, streamed in 100 ms chunks) | heard "The quick brown fox jumps over the lazy dog." word for word |
+| Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
+| Unit tests | 58 (`packages/qvac`) + 4 (`qvac_flutter`) + 2 (example) pass |
+| Live tests against the real worker | 6 pass; the registry chat test (a 382 MB download) has not run yet |
 
 ## How it works
 
@@ -73,6 +75,25 @@ await for (final e in client.completion(modelId: modelId, history: [ChatMessage.
 await client.close(); // stops the worker
 ```
 
+### Registry models, typed calls, live transcription
+
+```dart
+// 531 registry models, named as in the JS, Python and Kotlin SDKs.
+final fit = await client.assessModelFit([QvacModels.QWEN3_600M_INST_Q4]);
+final chatId = await client.loadRegistryModel(QvacModels.QWEN3_600M_INST_Q4,
+    onProgress: (p) => print('${p.percentage.toStringAsFixed(0)}%'));
+
+// All 54 contract methods, typed and generated from the contract.
+final resources = await client.api.getSystemResources();
+
+// Live speech-to-text: stream raw 16 kHz f32le audio in, text comes out.
+final whisperId = await client.loadRegistryModel(QvacModels.WHISPER_TINY,
+    modelConfig: {'audioFormat': 'f32le', 'vadModelSrc': QvacModels.VAD_SILERO_5_1_2.src});
+await for (final text in client.transcribeStream(modelId: whisperId, audio: microphone)) {
+  stdout.write(text);
+}
+```
+
 ### Any platform, through a QVAC server
 
 ```dart
@@ -101,6 +122,7 @@ packages/qvac/            pure Dart: wire codec, bare-rpc client, typed client, 
 packages/qvac_flutter/    Flutter: chat backends, QvacChatController, on-device/web switch
   example/                chat app for macOS, Windows, Linux, web, Android, iOS
 contract/0.26.0/          the QVAC worker contract (54 methods, 139 types, model catalog) + SHA256SUMS
+                          (packages/qvac/tool/generate.dart turns it into lib/src/generated/)
 tool/                     export_contract.sh, golden_vectors.mjs
 docs/                     ARCHITECTURE, ROADMAP, SCAN, BENCHMARKS
 ```
@@ -109,16 +131,17 @@ docs/                     ARCHITECTURE, ROADMAP, SCAN, BENCHMARKS
 
 ```bash
 dart pub get
-(cd packages/qvac && dart test -x live)                 # 48 unit tests, no runtime needed
+(cd packages/qvac && dart test -x live)                 # 58 unit tests, no runtime needed
 (cd packages/qvac_flutter && flutter test)              # controller tests
 (cd packages/qvac_flutter/example && flutter test)      # widget tests
 # against the real worker (needs the runtime and a local GGUF):
 (cd packages/qvac && QVAC_LIVE_MODEL=/path/model.gguf dart test -t live)
+# add QVAC_LIVE_DOWNLOAD=1 to also download QWEN3_600M_INST_Q4 (382 MB), WHISPER_TINY (78 MB) and VAD_SILERO_5_1_2 (0.9 MB)
 ```
 
 ## Roadmap
 
-1. **Desktop production:** typed Dart generated from the contract, the runtime bundled inside the app (signed, sandbox-friendly), model download progress, the streaming audio methods.
+1. **Desktop production (in progress):** done: typed Dart generated from the contract, registry models with download progress, the fit check, duplex streams with live transcription, and the bundled worker running from Dart. Left: ship Bare and the bundle inside a signed app, speech output helpers, CI on three systems.
 2. **Android:** Bare Kit runs the worker; Kotlin only pipes bytes, so the same Dart `bare-rpc` client runs on every platform.
 3. **iOS:** bare-kit-swift behind the same byte pipe.
 4. **Web:** server route today; an in-browser WebGPU engine is a research question for the QVAC team.

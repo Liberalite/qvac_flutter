@@ -71,7 +71,7 @@ class QvacWorker implements QvacTransport {
     try {
       process = await Process.start(
         rt.bareExecutable,
-        [bridge.path, '${server.port}', rt.workerEntry],
+        [bridge.path, '${server.port}', rt.workerBundle ?? rt.workerEntry],
         environment: {'QVAC_BRIDGE_TOKEN': _hex(token)},
       );
     } on ProcessException catch (e) {
@@ -215,6 +215,10 @@ class QvacWorker implements QvacTransport {
   @override
   Stream<Map<String, Object?>> callStream(Map<String, Object?> payload) => _json.callStream(payload);
 
+  @override
+  Stream<Map<String, Object?>> callDuplex(Map<String, Object?> payload, Stream<List<int>> upstream) =>
+      _json.callDuplex(payload, upstream);
+
   /// Asks the worker to stop, waits [grace] for it to unload its engines,
   /// then kills it.
   @override
@@ -252,11 +256,16 @@ class QvacWorker implements QvacTransport {
 /// folder.
 String bridgeScript(QvacRuntime rt) {
   String url(String path) => jsonEncode(Uri.file(path).toString());
+  final bundle = rt.workerBundle;
+  // A bundle attaches its own stow runtime to `Bare.IPC`, so the bridge hands
+  // it the socket there; the installed SDK's shim takes the socket directly.
+  final run = bundle == null
+      ? 'const { runEntry } = await import(${url(rt.workerShim)})\nawait runEntry(socket, entry)'
+      : 'Bare.IPC = socket\nawait import(${url(bundle)})';
   return '''
 // Written by package:qvac (qvac_flutter). Connects a QVAC worker to its Dart host.
 import tcp from ${url(rt.module('bare-tcp/index.js'))}
 import env from ${url(rt.module('bare-env/index.js'))}
-import { runEntry } from ${url(rt.workerShim)}
 
 const port = Number(Bare.argv[2])
 const entry = Bare.argv[3]
@@ -269,7 +278,7 @@ for (let i = 0; i < 32; i++) proof[i] = parseInt(token.slice(i * 2, i * 2 + 2), 
 
 const socket = tcp.createConnection(port, '127.0.0.1')
 socket.write(typeof Buffer === 'function' ? Buffer.from(proof) : proof)
-await runEntry(socket, entry)
+$run
 ''';
 }
 

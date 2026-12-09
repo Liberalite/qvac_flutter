@@ -79,3 +79,35 @@ class CompletionEvent {
   @override
   String toString() => 'CompletionEvent(${type.name}, $raw)';
 }
+
+/// Download progress of a model load (`modelProgress` frames).
+class ModelProgress {
+  const ModelProgress({required this.downloaded, required this.total, required this.percentage, this.raw = const {}});
+
+  factory ModelProgress.fromJson(Map<String, Object?> json) => ModelProgress(
+    downloaded: (json['downloaded'] as num?) ?? 0,
+    total: (json['total'] as num?) ?? 0,
+    percentage: (json['percentage'] as num?)?.toDouble() ?? 0,
+    raw: json,
+  );
+
+  final num downloaded;
+  final num total;
+  final double percentage;
+
+  /// Every field the worker sent, including `shardInfo` for sharded models.
+  final Map<String, Object?> raw;
+
+  @override
+  String toString() => 'ModelProgress(${percentage.toStringAsFixed(1)}%, $downloaded of $total bytes)';
+}
+
+/// The worker's answer to `assessModelFit`.
+class ModelFit {
+  const ModelFit(this.raw);
+  final Map<String, Object?> raw;
+
+  /// `fits`, `does-not-fit` or `unknown`.
+  String get verdict => raw['verdict'] as String? ?? 'unknown';
+  bool get fits => verdict == 'fits';
+}

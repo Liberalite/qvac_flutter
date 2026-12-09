@@ -3,7 +3,7 @@ description: >-
   Unofficial Flutter integration for Tether's QVAC local AI: on-device chat on
   macOS, Windows and Linux through the QVAC worker, and QVAC-server chat on
   every platform including the web.
-version: 0.1.0-dev.1
+version: 0.1.0-dev.2
 repository: https://github.com/Liberalite/qvac_flutter
 publish_to: none
 

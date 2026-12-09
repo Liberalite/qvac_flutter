@@ -86,6 +86,27 @@ Security of that hop:
 - The token travels in the child's environment, not its arguments, so other users cannot read it from a process list.
 - The worker lives and dies with the connection: `bare-stow-runtime` shuts down when the socket ends, and `close()` sends `terminate`, waits the grace period, then kills. Measured: the worker exited 2 s after the Flutter app was closed.
 
+## 3b. Duplex calls and the bundled worker
+
+Four methods stream in both directions (`transcribeStream`, `textToSpeechStream`, `bciTranscribeStream`, `completionOrchestrate`). The request opens with its stream flag set; nothing is written until the worker opens its end, writes stop while it pauses the stream, and the first chunk is the JSON payload, followed by raw audio or text:
+
+```mermaid
+sequenceDiagram
+  participant D as Dart
+  participant W as Worker
+  D->>W: REQUEST (stream=OPEN) + STREAM response|OPEN
+  W->>D: STREAM request|OPEN
+  D->>W: STREAM request|DATA {"type":"transcribeStream","modelId":...}
+  loop every 100 ms of audio
+    D->>W: STREAM request|DATA raw f32le samples
+    W-->>D: STREAM response|DATA {"text":" The quick"}\n
+  end
+  D->>W: STREAM request|END
+  W-->>D: {"done":true}\n, STREAM response|END
+```
+
+A worker made by `qvac bundle sdk` starts with `runtime.attach(Bare.IPC)`. In the standard Bare runtime `Bare.IPC` is writable, so the bridge sets it to its socket and imports the bundle; set `QvacRuntime.workerBundle` to use it. That is the form a shipped app carries: Bare, one bundle file and its add-on folder, with no SDK `node_modules`.
+
 ## 4. The server route
 
 `qvac serve --openai` (from `@qvac/cli`) wraps the same SDK in an OpenAI-compatible HTTP API. [`QvacServerClient`](../packages/qvac/lib/src/server/server_client.dart) uses `package:http`, so it compiles for the web, and parses the server-sent events of `/v1/chat/completions`. It is the only route for browsers, and today's route for Android and iOS. Bind the server off loopback only with `--api-key-file` and `--allowed-host` set.

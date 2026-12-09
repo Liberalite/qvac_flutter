@@ -30,6 +30,10 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 10. **On iOS the worker runs on JavaScriptCore by default** (bare-kit-swift 2.5.0 or newer), so a free Apple account can sign; V8 needs an extra entitlement.
 11. **`qvac serve --openai`** exposes chat, embeddings, RAG, images, video, transcription, speech and fine-tuning in OpenAI shape, defaults to a 1,024-token context (set `ctxSize`), and refuses to bind off loopback without an API key.
 12. **Flutter pins `test_api`**, so a workspace that mixes Dart and Flutter packages must use `test` 1.31.1 (not 1.33.0).
+13. **Streaming Whisper needs a voice-activity model.** Without `modelConfig.vadModelSrc` the worker answers `VAD_MODEL_REQUIRED`; the registry has `VAD_SILERO_5_1_2` (0.9 MB).
+14. **A bundled worker attaches to `Bare.IPC` itself**, and `Bare.IPC` is writable in the standard runtime, so the same bridge runs bundles.
+15. **`async*` streams only see a cancel at their next `yield`.** A line splitter written that way hung when a quiet stream was cancelled; it is now a plain controller.
+16. **A test's `skip: false` overrides its group's skip** in `package:test`. That is how a download test ran unasked once; each download test now carries its own skip.
 
 ## How each finding was checked
 

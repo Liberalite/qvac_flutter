@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:math';
 
 import 'errors.dart';
+import 'generated/api.g.dart';
+import 'model_catalog.dart';
 import 'models.dart';
 import 'transport.dart';
 
@@ -15,6 +17,9 @@ class QvacClient {
   QvacClient(this.transport);
 
   final QvacTransport transport;
+
+  /// Typed calls for all 54 methods of the contract, generated from it.
+  late final QvacApi api = QvacApi(transport);
 
   /// Round-trips the worker; returns the number it echoes.
   Future<num> heartbeat() async {
@@ -32,15 +37,52 @@ class QvacClient {
     required String modelType,
     Map<String, Object?>? modelConfig,
     String? modelName,
+    void Function(ModelProgress progress)? onProgress,
   }) async {
-    final reply = await transport.call({
+    final request = {
       'type': 'loadModel',
       'modelSrc': modelSrc,
       'modelType': modelType,
       'requestId': newRequestId(),
       'modelName': ?modelName,
       'modelConfig': ?modelConfig,
+    };
+    if (onProgress == null) return _modelIdOf(await transport.call(request));
+
+    // With progress, download frames come first and the reply is the last frame.
+    Map<String, Object?>? reply;
+    await for (final frame in transport.callStream({...request, 'withProgress': true})) {
+      if (frame['type'] == 'modelProgress') {
+        onProgress(ModelProgress.fromJson(frame));
+      } else if (frame['type'] == 'loadModel') {
+        reply = frame;
+      }
+    }
+    if (reply == null) throw const QvacException('Model load ended without a reply', code: 'MODEL_LOAD_FAILED');
+    return _modelIdOf(reply);
+  }
+
+  /// Loads a model from the QVAC registry, such as `QvacModels.QWEN3_600M_INST_Q4`,
+  /// downloading and checking it first when it is not cached.
+  Future<String> loadRegistryModel(
+    QvacModel model, {
+    Map<String, Object?>? modelConfig,
+    void Function(ModelProgress progress)? onProgress,
+  }) => loadModel(modelSrc: model.src, modelType: model.engine, modelConfig: modelConfig, onProgress: onProgress);
+
+  /// Whether [models] fit in this machine's memory together, before anything
+  /// is downloaded or loaded.
+  Future<ModelFit> assessModelFit(List<QvacModel> models) async {
+    final reply = await transport.call({
+      'type': 'assessModelFit',
+      'models': [
+        for (final m in models) {'modelSrc': m.toDescriptor(), 'modelType': m.engine},
+      ],
     });
+    return ModelFit(reply);
+  }
+
+  String _modelIdOf(Map<String, Object?> reply) {
     final modelId = reply['modelId'];
     if (reply['success'] != true || modelId is! String) {
       throw QvacException(
@@ -98,6 +140,21 @@ class QvacClient {
     List<double> vector(Object? v) => [for (final x in v as List) (x as num).toDouble()];
     if (raw.isNotEmpty && raw.first is List) return [for (final v in raw) vector(v)];
     return [vector(raw)];
+  }
+
+  /// Live transcription: [audio] is raw PCM in the format the model was
+  /// loaded with (`modelConfig.audioFormat`, such as `f32le` at 16 kHz mono).
+  /// Yields each piece of recognised text; ends when the worker is done.
+  Stream<String> transcribeStream({required String modelId, required Stream<List<int>> audio, String? prompt}) async* {
+    await for (final frame in api.transcribeStream(modelId: modelId, prompt: prompt, upstream: audio)) {
+      final error = frame['error'];
+      if (error != null) {
+        throw QvacException('Transcription failed: $error', code: 'TRANSCRIPTION_FAILED', details: frame);
+      }
+      if (frame['done'] == true) return;
+      final text = frame['text'];
+      if (text is String && text.trim().isNotEmpty) yield text;
+    }
   }
 
   Future<void> unloadModel(String modelId) async {

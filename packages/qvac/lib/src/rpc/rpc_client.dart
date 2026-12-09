@@ -22,6 +22,7 @@ class RpcClient {
   final FrameSplitter _splitter = FrameSplitter();
   final Map<int, Completer<Uint8List>> _unary = {};
   final Map<int, StreamController<Uint8List>> _streams = {};
+  final Map<int, RpcOutgoing> _outgoing = {};
   int _nextId = 1;
   RpcException? _closedWith;
 
@@ -55,6 +56,29 @@ class RpcClient {
     _send(encodeRequest(id, command, data: data));
     _send(encodeStream(id, StreamFlag.response | StreamFlag.open));
     return controller.stream;
+  }
+
+  /// Opens a request stream and a response stream for [command], as
+  /// `bare-rpc`'s `create_bidirectional_stream`. Writes wait until the peer
+  /// opens its end and while it has paused the stream.
+  RpcDuplex requestDuplex(int command) {
+    _ensureOpen();
+    final id = _nextRequestId();
+    final outgoing = RpcOutgoing._(this, id);
+    late final StreamController<Uint8List> controller;
+    controller = StreamController<Uint8List>(
+      onCancel: () {
+        outgoing.destroy();
+        if (_streams.remove(id) != null && !isClosed) {
+          _send(encodeStream(id, StreamFlag.response | StreamFlag.destroy));
+        }
+      },
+    );
+    _streams[id] = controller;
+    _outgoing[id] = outgoing;
+    _send(encodeRequest(id, command, stream: StreamFlag.open));
+    _send(encodeStream(id, StreamFlag.response | StreamFlag.open));
+    return RpcDuplex(outgoing, controller.stream);
   }
 
   /// Feeds bytes received from the peer.
@@ -96,6 +120,10 @@ class RpcClient {
       s.close();
     }
     _streams.clear();
+    for (final o in _outgoing.values) {
+      o._closed = true;
+    }
+    _outgoing.clear();
   }
 
   void _dispatch(RpcMessage message) {
@@ -143,7 +171,11 @@ class RpcClient {
   }
 
   void _onStream(StreamMessage m) {
-    if (m.flags & StreamFlag.response == 0) return; // Only response streams are ours to read.
+    if (m.flags & StreamFlag.request != 0) {
+      _outgoing[m.id]?._onPeer(m.flags);
+      return;
+    }
+    if (m.flags & StreamFlag.response == 0) return;
     final stream = _streams[m.id];
     if (stream == null) return;
     final flags = m.flags;
@@ -175,5 +207,84 @@ class RpcClient {
   void _ensureOpen() {
     final closed = _closedWith;
     if (closed != null) throw closed;
+  }
+}
+
+/// Both directions of a duplex request.
+class RpcDuplex {
+  RpcDuplex(this.requestStream, this.responses);
+
+  /// What this side writes to the peer.
+  final RpcOutgoing requestStream;
+
+  /// What the peer writes back. Cancelling it stops the request.
+  final Stream<Uint8List> responses;
+}
+
+/// The request direction of a duplex: data waits until the peer has opened
+/// its end, and while it has paused the stream (`bare-rpc` flow control).
+class RpcOutgoing {
+  RpcOutgoing._(this._rpc, this.id);
+
+  final RpcClient _rpc;
+  final int id;
+  final List<Uint8List> _queue = [];
+  bool _opened = false;
+  bool _corked = false;
+  bool _ending = false;
+  bool _closed = false;
+
+  bool get isClosed => _closed;
+
+  /// Sends [data] as one stream frame; dropped once [end] or [destroy] ran.
+  void write(List<int> data) {
+    if (_closed || _ending) return;
+    _queue.add(Uint8List.fromList(data));
+    _flush();
+  }
+
+  /// Ends the stream once everything queued is sent.
+  void end() {
+    if (_closed || _ending) return;
+    _ending = true;
+    _flush();
+  }
+
+  /// Closes the stream at once, dropping anything queued.
+  void destroy() {
+    if (_closed) return;
+    _closed = true;
+    _queue.clear();
+    _rpc._outgoing.remove(id);
+    if (!_rpc.isClosed) _rpc._send(encodeStream(id, StreamFlag.request | StreamFlag.close));
+  }
+
+  void _onPeer(int flags) {
+    if (flags & StreamFlag.open != 0) {
+      _opened = true;
+    } else if (flags & StreamFlag.pause != 0) {
+      _corked = true;
+    } else if (flags & StreamFlag.resume != 0) {
+      _corked = false;
+    } else if (flags & (StreamFlag.close | StreamFlag.destroy) != 0) {
+      // The peer stopped reading: its reply says why.
+      _closed = true;
+      _queue.clear();
+      _rpc._outgoing.remove(id);
+      return;
+    }
+    _flush();
+  }
+
+  void _flush() {
+    if (_closed || !_opened || _corked || _rpc.isClosed) return;
+    while (_queue.isNotEmpty && !_corked) {
+      _rpc._send(encodeStream(id, StreamFlag.request | StreamFlag.data, data: _queue.removeAt(0)));
+    }
+    if (_ending && _queue.isEmpty) {
+      _closed = true;
+      _rpc._outgoing.remove(id);
+      _rpc._send(encodeStream(id, StreamFlag.request | StreamFlag.end));
+    }
   }
 }

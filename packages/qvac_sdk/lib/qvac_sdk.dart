@@ -17,6 +17,7 @@ export 'package:qvac/qvac.dart';
 export 'src/backend.dart';
 export 'src/chat_controller.dart';
 export 'src/connection.dart';
+export 'src/desktop.dart';
 export 'src/feature_controller.dart';
 export 'src/mobile_worker.dart';
 export 'src/on_device_stub.dart' if (dart.library.io) 'src/on_device_io.dart';

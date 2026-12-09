@@ -1,6 +1,8 @@
 # qvac_sdk
 
-Unofficial Flutter integration for [QVAC](https://qvac.tether.io/).
+Unofficial Flutter SDK for [QVAC](https://qvac.tether.io/), Tether's local AI: the QVAC worker runs on the device, so prompts and data never leave it.
+
+> Unofficial and community-built. Not made or endorsed by Tether.
 
 - `connectQvac()` checks this device with `QvacSupport` and runs the QVAC worker here when QVAC is measured or documented to run (macOS, Windows, Linux, Android 10+ arm64 phones, iOS 17+ iPhones and iPads). Anywhere else it throws `QvacNotSupportedException` with the plain reason: it never sends anything to a server by itself. `startOnDevice()` does the same for chat.
 - `connectQvacServer(url)` is the explicit opt-in to a `qvac serve --openai` server (prompts leave the device), and the web's only route.
@@ -30,6 +32,6 @@ await search.addDocuments({'1': 'Titan has methane lakes.', '2': 'Bees dance.'})
 await search.search('Which moon has lakes?'); // search.results, best first
 ```
 
-On Android and iOS the worker runs inside the app; set up a machine once with `dart run qvac:install_android_runtime` or `dart run qvac:install_ios_runtime` (in `packages/qvac`), as [docs/SUPPORT.md](../../docs/SUPPORT.md) explains.
+On Android and iOS the worker runs inside the app; set up a machine once with `dart run qvac:install_android_runtime` or `dart run qvac:install_ios_runtime` (from package `qvac`). On macOS, Windows and Linux, `dart run qvac:install_runtime` then `dart run qvac:bundle_runtime` makes the folder your app carries, as [docs/SUPPORT.md](https://github.com/Liberalite/qvac_sdk/blob/main/docs/SUPPORT.md) explains.
 
-The [example](example) has a tab per feature and a device page. Which devices run QVAC is in [docs/SUPPORT.md](../../docs/SUPPORT.md); see the [repository README](../../README.md).
+The [example](https://github.com/Liberalite/qvac_sdk/tree/main/packages/qvac_sdk/example) has a tab per feature and a device page. Which devices run QVAC is in [docs/SUPPORT.md](https://github.com/Liberalite/qvac_sdk/blob/main/docs/SUPPORT.md); see the [repository README](https://github.com/Liberalite/qvac_sdk#readme).

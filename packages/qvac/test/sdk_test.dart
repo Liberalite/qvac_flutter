@@ -18,6 +18,26 @@ Map<String, Object?> _completionFrame(List<Map<String, Object?>> events) => {
 };
 
 void main() {
+  test('a history carries tool calls and tool results in the contract shape', () {
+    const call = {
+      'id': 't1',
+      'name': 'get_weather',
+      'arguments': {'city': 'Tokyo'},
+    };
+    expect(const ChatMessage.user('Weather?').toJson(), {'role': 'user', 'content': 'Weather?'});
+    expect(const ChatMessage.assistant('', toolCalls: [call]).toJson(), {
+      'role': 'assistant',
+      'content': '',
+      'toolCalls': [call],
+    });
+    expect(const ChatMessage.tool('{"temp":21}', toolCallId: 't1', toolName: 'get_weather').toJson(), {
+      'role': 'tool',
+      'content': '{"temp":21}',
+      'toolCallId': 't1',
+      'toolName': 'get_weather',
+    });
+  });
+
   group('completion', () {
     List<Map<String, Object?>> script() => [
       _completionFrame([

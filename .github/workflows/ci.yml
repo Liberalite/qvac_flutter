@@ -35,9 +35,13 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: dart analyze packages/qvac
+      - run: dart analyze packages/qvac packages/qvac_cli packages/dartantic_qvac
       - run: dart test -x live
         working-directory: packages/qvac
+      - run: dart test -x live
+        working-directory: packages/qvac_cli
+      - run: dart test -x live
+        working-directory: packages/dartantic_qvac
 
   flutter:
     runs-on: ubuntu-latest

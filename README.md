@@ -11,6 +11,17 @@ Credit where it is due: [`qvac_flutter`](https://pub.dev/packages/qvac_flutter) 
 
 *The example app on an M5 Max: Qwen3 4B running in the QVAC worker on this Mac, driven from Flutter. 72 tokens at 140 tok/s, first token in 39 ms, as reported by the worker. The local file path is blurred.*
 
+## Packages
+
+| Package | For | What it gives you |
+|---|---|---|
+| [`qvac`](packages/qvac) | any Dart program | the wire client for all 54 worker methods, the desktop worker host, the device check, the runtime tools |
+| [`qvac_sdk`](packages/qvac_sdk) | Flutter apps | `connectQvac` on macOS, Windows, Linux, Android and iOS, and controllers for chat, voice and search |
+| [`qvac_cli`](packages/qvac_cli) | the terminal | `qvac_cli setup`, `chat`, `transcribe`, `models`, `fit` and a tool-calling `bench` |
+| [`dartantic_qvac`](packages/dartantic_qvac) | dartantic_ai apps | `Agent('qvac:QWEN3_1_7B_INST_Q4')`: chat, tools, typed output and embeddings on device |
+
+All four are version 0.1.0 and ready for pub.dev; publishing is the owner's call.
+
 ## What works today
 
 | Platform | On-device (QVAC worker) | Through a QVAC server (only if the app chooses one) |
@@ -162,8 +173,10 @@ On macOS the example is a sandboxed app that carries its own runtime: run `dart 
 ```
 packages/qvac/            pure Dart: wire codec, bare-rpc client, typed client, server client,
                           desktop worker host (io.dart), runtime installer, examples, tests
-packages/qvac_sdk/    Flutter: chat backends, QvacChatController, on-device/web switch
+packages/qvac_sdk/        Flutter: connectQvac, controllers, the Android and iOS plugin
   example/                chat app for macOS, Windows, Linux, web, Android, iOS
+packages/qvac_cli/        terminal tool: setup, chat, transcribe, models, fit, bench
+packages/dartantic_qvac/  dartantic_ai provider: an Agent on QVAC by changing one line
 contract/0.26.0/          the QVAC worker contract (54 methods, 139 types, model catalog) + SHA256SUMS
                           (packages/qvac/tool/generate.dart turns it into lib/src/generated/)
 tool/                     export_contract.sh, golden_vectors.mjs
@@ -177,6 +190,8 @@ dart pub get
 (cd packages/qvac && dart test -x live)                 # unit tests, no runtime needed
 (cd packages/qvac_sdk && flutter test)              # controller tests
 (cd packages/qvac_sdk/example && flutter test)      # widget tests
+(cd packages/qvac_cli && dart test -x live)             # every command against a scripted worker
+(cd packages/dartantic_qvac && dart test -x live)       # an Agent round trip against a scripted worker
 # against the real worker (needs the runtime and a local GGUF):
 (cd packages/qvac && QVAC_LIVE_MODEL=/path/model.gguf dart test -t live)
 # add QVAC_LIVE_DOWNLOAD=1 to also download QWEN3_600M_INST_Q4 (382 MB), WHISPER_TINY (78 MB) and VAD_SILERO_5_1_2 (0.9 MB)

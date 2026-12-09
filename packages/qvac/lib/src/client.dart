@@ -199,7 +199,8 @@ class QvacClient {
 
   /// A chat completion. The run streams each event (text deltas, tool calls,
   /// stats, done) and its `result` is the [CompletionFinal]. Cancelling the
-  /// subscription stops generation.
+  /// subscription stops generation. The model calls [tools] only when it was
+  /// loaded with `modelConfig: {'tools': true}`.
   CompletionRun completion({
     required String modelId,
     required List<ChatMessage> history,

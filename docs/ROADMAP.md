@@ -87,7 +87,19 @@ Exit test: an iPhone runs the example app on device, signed with a free Apple ac
 
 QVAC has no browser runtime today; a web app reaches QVAC only through a server it chooses itself. Running in the browser would mean a WebGPU or WebAssembly build of the engines and a worker port to Web Workers. That is a question for the QVAC team rather than for this plugin. A spike would measure one small model's speed in a WebGPU llama.cpp build against the same prompts as [BENCHMARKS.md](BENCHMARKS.md).
 
-## Phase 5: 1.0 on pub.dev (prepared 2026-12-09; publishing is the owner's call)
+## Phase 5: 1.0 on pub.dev (0.1.0 ready 2026-12-09; publishing is the owner's call)
+
+### 0.1.0: four packages, ready for pub.dev
+
+| Package | What it is | pana (2026-12-09) |
+|---|---|---|
+| `qvac` | the pure-Dart core | 150 / 160; the 10 missing need this branch on GitHub's `main` (pana reads the pubspec there) |
+| `qvac_sdk` | the Flutter SDK | 130 / 160 against the local `qvac`; 5 of 6 platforms |
+| `qvac_cli` (new) | the terminal tool: `setup`, `chat`, `transcribe`, `models`, `fit`, `bench` | 130 / 160 against the local `qvac` |
+| `dartantic_qvac` (new) | a dartantic_ai provider: `Agent('qvac:...')` | 130 / 160 against the local `qvac` |
+
+The three that depend on `qvac` cannot resolve on their own until `qvac` is on pub.dev, so pana scored copies that point at the local `qvac`. Their 30 missing points are that measuring setup (a path dependency, 20) and the `main` check (10); every other section scored full. Publish `qvac` first, then the other three.
+
 
 ### Package layout
 
@@ -100,7 +112,7 @@ Federated, so each platform's native code ships on its own schedule (a Bare Kit 
 | `qvac_sdk_platform_interface` | the byte pipe's contract: start, stop, suspend, resume, write, exit report | the channel half of `QvacMobileWorker` |
 | `qvac_sdk_android` | the Kotlin plugin and the Gradle wiring of Tether's archive | today's `android/` |
 | `qvac_sdk_ios` | the Swift package plugin | today's `ios/` |
-| `qvac_sdk_desktop` | macOS, Windows and Linux (`dartPluginClass`): the Bare process host | today's desktop branch of `connectQvac` |
+| `qvac_sdk_desktop` | macOS, Windows and Linux (`dartPluginClass`): the Bare process host | today's desktop branch of `connectQvac` and `QvacSdkDesktop` |
 
 Today each desktop app copies the runtime folder itself (the example: an Xcode build phase on macOS, CMake on Windows and Linux). Whether Dart's build hooks can ship that folder without those edits is open; check it during the split.
 
@@ -113,21 +125,23 @@ Today each desktop app copies the runtime folder itself (the example: an Xcode b
 
 | qvac_sdk | QVAC SDK | Bare | `@qvac/fabric` | Bare Kit (Android) | bare-kit-swift (iOS) |
 |---|---|---|---|---|---|
-| 0.1.0-dev.2 | 0.26.0 | 1.40.0 | 0.36.1 | v0.2.10 | 2.6.0 |
+| 0.1.0 | 0.26.0 | 1.40.0 | 0.36.1 | v0.2.10 | 2.6.0 |
 
 ### 1.0 checklist
 
 | Item | State (2026-12-09) |
 |---|---|
 | Package names | **Decided** (owner, 2026-12-09): `qvac` for the pure-Dart core and `qvac_sdk` for the Flutter package, matching Tether's own SDK names; both were free on pub.dev on 2026-12-09. The repository becomes github.com/Liberalite/qvac_sdk (the owner renames it on GitHub). Both packages keep saying they are unofficial and not affiliated with Tether. `qvac_flutter` on pub.dev is another unofficial project (github.com/SebastianKumor/qvac_flutter: 0.3.0, published 2026-11-03, with `qvac_flutter_whisper`). |
-| API docs | **Done.** `dart doc --dry-run`: 0 warnings in both packages. The 5 in `qvac` came from contract text such as `[0, 1]` read as links; the generator now escapes it. |
+| API docs | **Done.** `dart doc --dry-run`: 0 warnings in all four packages. The 5 in `qvac` came from contract text such as `[0, 1]` read as links; the generator now escapes it. |
 | An example per capability | **Done.** `packages/qvac/example`: chat, transcription, speech, translation, OCR, diffusion, fine-tuning, search, registry, device check, server chat; the Flutter example app: chat, voice in, voice out, search. |
-| CI | **Done.** Analyze, unit tests, the web build, contract checksums, the worker started on four desktop hosts, the example app on Linux and Windows. No model runs in CI yet: that waits for the owner's OK to download one (name, source, size). |
-| `publish_to: none`, path dependency, version | Both pubspecs say `publish_to: none`; `qvac_sdk` depends on `qvac` by path; the version is `0.1.0-dev.2`. All three change at release. |
-| Platforms on pub.dev | Unmeasured: the plugin declares Android and iOS only, so pub.dev may list only those. `qvac_sdk_desktop` declares the other three. |
-| Pub points (pana), `dart pub publish --dry-run` | Not run: they need the final names. The local guard counts a dry run as a release, so the owner runs it. |
+| CI | **Done.** Analyze, unit tests, the web build, contract checksums, the worker started on four desktop hosts, the example app on Linux and Windows, and the `qvac_cli` and `dartantic_qvac` tests. No model runs in CI yet: that waits for the owner's OK to download one (name, source, size). |
+| `publish_to: none`, path dependency, version | **Done.** Removed; every package is 0.1.0; the other three depend on `qvac: 0.1.0`, which the workspace resolves to the local package. Each has its own README (full links), CHANGELOG, LICENSE and example. |
+| Platforms on pub.dev | **Done.** pana: `qvac` 6 of 6 platforms; `qvac_sdk` 5 of 6 (iOS, Android, macOS, Windows, Linux) after it declared macOS, Windows and Linux (`QvacSdkDesktop`, Dart only); the web route (a server the app chooses) is not a declared plugin platform. |
+| Pub points (pana) | **Measured**, in the table above. |
+| `dart pub publish --dry-run` | **The owner runs it.** The local guard counts a dry run as a release and opens only on words the owner types. In each of `packages/qvac`, `packages/qvac_sdk`, `packages/qvac_cli`, `packages/dartantic_qvac`: `dart pub publish --dry-run`. |
+| Exact dependency versions | Every pubspec pins exact versions (the owner's rule). For a published library that makes apps take exactly these versions of `http`, `crypto`, `args` and `dartantic_interface`; caret ranges are pub.dev's norm. The owner's call before publishing. |
 | LICENSE, NOTICE | Apache-2.0, present. |
-| CHANGELOG | One Unreleased section; split per version at release. |
+| CHANGELOG | **Done.** One per package at 0.1.0; the repository CHANGELOG keeps the history. |
 | Open before 1.0 | Android never run on a phone; iOS not yet run on an iPhone; Developer ID signing and notarization on macOS; a model file picker for sandboxed apps. |
 
 ## Later

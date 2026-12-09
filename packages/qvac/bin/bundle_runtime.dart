@@ -84,15 +84,16 @@ Future<void> main(List<String> args) async {
     stage.renameSync(out.path);
   }
 
-  final bytes = out
-      .listSync(recursive: true)
-      .whereType<File>()
-      .fold<int>(0, (sum, f) => sum + f.lengthSync());
+  final bytes = out.listSync(recursive: true).whereType<File>().fold<int>(0, (sum, f) => sum + f.lengthSync());
   stdout
     ..writeln('Done in ${clock.elapsedMilliseconds} ms: ${out.path}')
     ..writeln('  Bare ${version.stdout.toString().trim()}, @qvac/sdk ${QvacRuntime.bundled(out.path).sdkVersion}')
-    ..writeln('  ${summary['plugins']} plugins, ${summary['addons']} native add-ons, ${(bytes / 1e6).toStringAsFixed(1)} MB')
-    ..writeln('  the bridge loads ${(summary['bridgeAddons'] as List).length} of them: ${(summary['bridgeAddons'] as List).join(', ')}')
+    ..writeln(
+      '  ${summary['plugins']} plugins, ${summary['addons']} native add-ons, ${(bytes / 1e6).toStringAsFixed(1)} MB',
+    )
+    ..writeln(
+      '  the bridge loads ${(summary['bridgeAddons'] as List).length} of them: ${(summary['bridgeAddons'] as List).join(', ')}',
+    )
     ..writeln(
       'An app carries it as ${Platform.isMacOS ? 'Contents/Resources/qvac' : 'data/qvac beside its executable'}; '
       'elsewhere use QvacRuntime.bundled(...) or QVAC_RUNTIME_DIR=${out.path}',

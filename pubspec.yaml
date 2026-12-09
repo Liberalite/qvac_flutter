@@ -1,5 +1,5 @@
 name: qvac_sdk_workspace
-description: Workspace root for the qvac Dart client and the qvac_sdk plugin.
+description: Workspace root for the qvac Dart client, the qvac_sdk plugin, qvac_cli and dartantic_qvac.
 publish_to: none
 
 environment:
@@ -9,3 +9,5 @@ workspace:
   - packages/qvac
   - packages/qvac_sdk
   - packages/qvac_sdk/example
+  - packages/qvac_cli
+  - packages/dartantic_qvac

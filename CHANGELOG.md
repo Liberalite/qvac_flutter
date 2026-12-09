@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+Version 0.1.0, ready for pub.dev, and two new packages (roadmap phase 5).
+Nothing is published: that is the owner's call.
+
+- `qvac` and `qvac_sdk` are version 0.1.0, without `publish_to: none`;
+  `qvac_sdk` depends on `qvac: 0.1.0`, which the workspace resolves to the
+  local package. Each package has its own README (links work on pub.dev),
+  CHANGELOG and LICENSE; `qvac` has `example/qvac_example.dart` and an
+  index of its examples.
+- `qvac_cli` (new): `setup` (installs QVAC's runtime from npm), `chat`,
+  `transcribe`, `models search|list|download` (fit check first, progress),
+  `fit`, and `bench`: 8 tools, 10 requests that need one and 2
+  prompt-injection attacks. Installable with `dart pub global activate`.
+  Run here on device with Qwen3 4B: 12 of 12, median first token 185 ms,
+  137 tokens per second; Whisper Tiny transcribed a test recording word for
+  word.
+- `dartantic_qvac` (new): a dartantic_ai provider. `Agent.providerFactories
+  ['qvac'] = QvacProvider.new;` then `Agent('qvac:QWEN3_1_7B_INST_Q4')`:
+  streaming chat, tool calls over several rounds, typed output, thinking,
+  embeddings and token usage, through one shared worker (`QvacSession`).
+  A real Agent on Qwen3 4B called its tool and answered in 1.6 s.
+- `qvac`: chat history carries tool calls and tool results
+  (`ChatMessage.assistant(toolCalls:)`, `ChatMessage.tool`), as the
+  contract allows. The runtime installer is a library function
+  (`installQvacRuntime`) that `install_runtime` and `qvac_cli setup` share.
+  Found while benching: QVAC calls tools only through a model loaded with
+  `modelConfig: {'tools': true}`; without it Qwen3 4B called none (2 of 12).
+- `qvac_sdk` declares macOS, Windows and Linux (`QvacSdkDesktop`, Dart
+  only), so pub.dev lists every platform it runs on, not only Android and
+  iOS.
+- The registry example and `qvac_cli models` show the catalog's names
+  (`WHISPER_TINY`), which every call takes, instead of the registry's file
+  names, and mark models already downloaded.
+
 Renamed to match Tether's own SDK names (owner decision, 2026-12-09): the
 Flutter package `qvac_flutter` is now `qvac_sdk` (`package:qvac_sdk/qvac_sdk.dart`),
 its plugin class `QvacSdkPlugin`, its channels `qvac_sdk/worker` and

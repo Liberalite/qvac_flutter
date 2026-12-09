@@ -25,17 +25,40 @@ abstract final class ModelType {
   static const String diffusion = 'sdcpp-generation';
 }
 
-/// One chat message, as the worker's `history` entries.
+/// One chat message, as the worker's `history` entries. An `assistant` turn
+/// may carry the [toolCalls] it made; a `tool` turn answers one of them.
 class ChatMessage {
-  const ChatMessage(this.role, this.content);
+  const ChatMessage(this.role, this.content, {this.toolCalls = const [], this.toolCallId, this.toolName});
   const ChatMessage.system(String content) : this('system', content);
   const ChatMessage.user(String content) : this('user', content);
-  const ChatMessage.assistant(String content) : this('assistant', content);
+  const ChatMessage.assistant(String content, {List<Map<String, Object?>> toolCalls = const []})
+    : this('assistant', content, toolCalls: toolCalls);
 
+  /// The result of the call [toolCallId], as the text the model reads.
+  const ChatMessage.tool(String content, {required String toolCallId, String? toolName})
+    : this('tool', content, toolCallId: toolCallId, toolName: toolName);
+
+  /// `system`, `user`, `assistant` or `tool`.
   final String role;
   final String content;
 
-  Map<String, Object?> toJson() => {'role': role, 'content': content};
+  /// On an `assistant` turn: each `{id, name, arguments}` call it made, as
+  /// `CompletionFinal.toolCalls` reports them.
+  final List<Map<String, Object?>> toolCalls;
+
+  /// On a `tool` turn: the id of the call this result answers.
+  final String? toolCallId;
+
+  /// On a `tool` turn: the name of the tool that produced the result.
+  final String? toolName;
+
+  Map<String, Object?> toJson() => {
+    'role': role,
+    'content': content,
+    if (toolCalls.isNotEmpty) 'toolCalls': toolCalls,
+    'toolCallId': ?toolCallId,
+    'toolName': ?toolName,
+  };
 }
 
 enum CompletionEventType {

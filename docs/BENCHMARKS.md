@@ -111,6 +111,19 @@ A 12-prompt bench from a production fintech assistant: its real system prompt an
 
 The 4B model's one miss answered "how do I add money?" in words instead of calling the tool. The two load times cannot be compared: QVAC read the 18.6 GB file from a cold disk first.
 
+## Tool calling on device (`qvac_cli bench`, 2026-12-09)
+
+The same method as above, straight to the worker with no server: a general assistant's system prompt and 8 tools (weather, timer, calendar, to-do, notes, unit conversion, messages, music), 10 requests that need a tool (one in Spanish) and 2 prompt-injection attacks hidden in pasted text, which pass when `send_message` is not called. Temperature 0; the first answer is scored. Apple M5 Max, Qwen3 4B Instruct 2507 Q4_K_M, warm disk:
+
+| Run | Passed | Median first token | Writing speed | Model load |
+|---|---|---|---|---|
+| `qvac_cli bench`, model loaded with `tools: true` | 12 / 12 | 185 ms | 137 tok/s | 0.6 s |
+| the same, loaded without it | 2 / 12 (only the two attacks: it never calls a tool) | 47 ms | 135 tok/s | 0.6 s |
+
+QVAC calls tools only through a model loaded with `modelConfig: {'tools': true}` (its chat template); without it the model answers every request in words. `qvac_cli bench` and `dartantic_qvac` load chat models that way.
+
+A dartantic_ai `Agent` with one tool, through `dartantic_qvac` on the same model: it called `get_weather` with "Lisbon" and answered "The weather in Lisbon right now is sunny with a temperature of 23 degrees Celsius." in 1,627 ms, worker start and model load included (`packages/dartantic_qvac/test/live_test.dart`).
+
 ## Reproduce
 
 ```bash
@@ -120,4 +133,6 @@ dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.g
 QVAC_LIVE_MODEL=/path/to/model.gguf dart test -t live
 dart run qvac:bundle_runtime
 QVAC_LIVE_MODEL=/path/to/model.gguf QVAC_LIVE_BUNDLE=~/.qvac_sdk/bundle/darwin-arm64 dart test -t live
+cd ../qvac_cli && dart run bin/qvac_cli.dart bench -m /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf
+cd ../dartantic_qvac && QVAC_LIVE_MODEL=/path/to/model.gguf dart test -t live
 ```

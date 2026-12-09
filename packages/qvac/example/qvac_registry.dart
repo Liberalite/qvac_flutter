@@ -16,8 +16,12 @@ Future<void> main(List<String> args) async {
       filter: positional(args).isEmpty ? null : positional(args).join(' '),
       addon: addon.isEmpty ? null : addon,
     );
-    for (final m in found.take(20)) {
-      final cached = QvacModels.byName.containsKey(m.name) && (await client.getModelInfo(name: m.name)).isCached;
+    // The registry names models by file; the catalog (QvacModels) names them
+    // as the JS SDK does, such as WHISPER_TINY. Match them by source.
+    final catalog = {for (final m in QvacModels.byName.values) m.src: m};
+    for (final entry in found.take(20)) {
+      final m = catalog[entry.src] ?? entry;
+      final cached = catalog.containsKey(entry.src) && (await client.getModelInfo(name: m.name)).isCached;
       stdout.writeln(
         '${m.name.padRight(44)} ${(m.expectedSize / 1e6).toStringAsFixed(1).padLeft(9)} MB  ${m.engine}'
         '${cached ? '  (cached)' : ''}',

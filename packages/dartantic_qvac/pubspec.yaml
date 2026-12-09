@@ -1,0 +1,27 @@
+name: dartantic_qvac
+description: >-
+  Unofficial dartantic_ai provider for Tether's QVAC: run an Agent's chat,
+  tool calls and embeddings on the device, with no cloud, by changing one line.
+version: 0.1.0
+repository: https://github.com/Liberalite/qvac_sdk/tree/main/packages/dartantic_qvac
+issue_tracker: https://github.com/Liberalite/qvac_sdk/issues
+topics:
+  - ai
+  - llm
+  - on-device
+  - dartantic
+  - qvac
+
+environment:
+  sdk: ^3.11.0
+
+resolution: workspace
+
+dependencies:
+  dartantic_interface: 4.0.1
+  qvac: 0.1.0
+
+dev_dependencies:
+  dartantic_ai: 3.4.2
+  lints: 6.1.0
+  test: 1.31.1

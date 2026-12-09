@@ -1,11 +1,16 @@
 name: qvac_sdk
 description: >-
-  Unofficial Flutter integration for Tether's QVAC local AI: on-device AI on
-  macOS, Windows, Linux, Android 10+ phones and iOS 17+ iPhones through the
-  QVAC worker, and a QVAC server on every platform including the web.
-version: 0.1.0-dev.2
-repository: https://github.com/Liberalite/qvac_sdk
-publish_to: none
+  Unofficial Flutter SDK for Tether's QVAC local AI: runs the QVAC worker on
+  device on macOS, Windows, Linux, Android and iOS, with chat, voice and search.
+version: 0.1.0
+repository: https://github.com/Liberalite/qvac_sdk/tree/main/packages/qvac_sdk
+issue_tracker: https://github.com/Liberalite/qvac_sdk/issues
+topics:
+  - ai
+  - llm
+  - on-device
+  - flutter-plugin
+  - qvac
 
 environment:
   sdk: ^3.11.0
@@ -16,8 +21,7 @@ resolution: workspace
 dependencies:
   flutter:
     sdk: flutter
-  qvac:
-    path: ../qvac
+  qvac: 0.1.0
 
 dev_dependencies:
   flutter_lints: 6.0.0
@@ -28,8 +32,8 @@ dev_dependencies:
 flutter:
   plugin:
     platforms:
-      # Android and iOS run the QVAC worker in the app on Bare Kit; every
-      # other platform needs no native plugin code.
+      # Android and iOS run the QVAC worker in the app on Bare Kit. macOS,
+      # Windows and Linux start it in a Bare process from Dart: no native code.
       android:
         package: io.github.liberalite.qvac_sdk
         pluginClass: QvacSdkPlugin
@@ -37,3 +41,9 @@ flutter:
       # ships as a Swift package.
       ios:
         pluginClass: QvacSdkPlugin
+      macos:
+        dartPluginClass: QvacSdkDesktop
+      windows:
+        dartPluginClass: QvacSdkDesktop
+      linux:
+        dartPluginClass: QvacSdkDesktop

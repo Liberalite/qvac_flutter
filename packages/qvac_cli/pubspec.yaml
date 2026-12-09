@@ -1,0 +1,29 @@
+name: qvac_cli
+description: >-
+  Unofficial terminal tool for Tether's QVAC local AI: chat, transcribe, find
+  and download models, check what fits, and bench tool calling, all on device.
+version: 0.1.0
+repository: https://github.com/Liberalite/qvac_sdk/tree/main/packages/qvac_cli
+issue_tracker: https://github.com/Liberalite/qvac_sdk/issues
+topics:
+  - ai
+  - llm
+  - cli
+  - on-device
+  - qvac
+
+environment:
+  sdk: ^3.11.0
+
+resolution: workspace
+
+executables:
+  qvac_cli: qvac_cli
+
+dependencies:
+  args: 2.7.0
+  qvac: 0.1.0
+
+dev_dependencies:
+  lints: 6.1.0
+  test: 1.31.1

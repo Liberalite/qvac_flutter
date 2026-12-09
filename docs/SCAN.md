@@ -34,6 +34,9 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 14. **A bundled worker attaches to `Bare.IPC` itself**, and `Bare.IPC` is writable in the standard runtime, so the same bridge runs bundles.
 15. **`async*` streams only see a cancel at their next `yield`.** A line splitter written that way hung when a quiet stream was cancelled; it is now a plain controller.
 16. **A test's `skip: false` overrides its group's skip** in `package:test`. That is how a download test ran unasked once; each download test now carries its own skip.
+17. **`qvac bundle sdk` is the SDK's own `bundleSdk`** (`@qvac/sdk/commands`), so the installed runtime can build a worker bundle with Node and no `@qvac/cli`. Its output folder must sit inside the project, or its check that the JS harness's dependencies resolve fails.
+18. **bare-pack's `writeFile` can return the resolution** of an offloaded add-on. The bridge bundle points its add-ons at the worker's `index.bundle.d`, so the same file is never shipped or loaded twice.
+19. **A sandboxed app's helper is signed with exactly `app-sandbox` and `inherit`** (Apple's App Sandbox docs: any other sandbox key aborts the child). `inherit` only makes sense under a sandboxed parent, so the build phase reads the app's entitlements and adds it only then; the unsandboxed case with `inherit` was not tried.
 
 ## How each finding was checked
 
@@ -45,3 +48,5 @@ Everything below was read or run on 2026-12-08. If QVAC changes, start here and 
 | 6 | a traced run: `ready` received, socket reset, process exit code 0 |
 | 7 | `Permission denied` on first spawn, fixed by `chmod +x` |
 | 12 | `flutter pub get` refused `test` 1.33.0 |
+| 17, 18 | `dart run qvac:bundle_runtime` (`network: false`, no npm install), then the bundled live test |
+| 19 | the sandboxed example chats; `sandbox_check` reports its Bare child sandboxed |

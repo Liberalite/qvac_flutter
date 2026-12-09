@@ -2,7 +2,8 @@
 //
 //   dart run example/qvac_chat.dart --model /path/to/model.gguf "Your question"
 //
-// Needs a QVAC runtime: run tool/install_runtime.sh once, or set QVAC_SDK_DIR.
+// Needs a QVAC runtime: run `dart run qvac:install_runtime` once, or set
+// QVAC_RUNTIME_DIR to a folder made by `dart run qvac:bundle_runtime`.
 import 'dart:io';
 
 import 'package:qvac/io.dart';
@@ -22,7 +23,7 @@ Future<void> main(List<String> args) async {
   final clock = Stopwatch()..start();
   final worker = await QvacWorker.start(onOutput: verbose ? (l) => stderr.writeln('  [worker] $l') : null);
   final client = QvacClient(worker);
-  stderr.writeln('worker up in ${clock.elapsedMilliseconds} ms (${worker.runtime.sdkVersion})');
+  stderr.writeln('worker up in ${clock.elapsedMilliseconds} ms (SDK ${worker.runtime.sdkVersion}, ${worker.runtime})');
 
   try {
     clock.reset();

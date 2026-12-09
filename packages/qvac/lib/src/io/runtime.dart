@@ -6,80 +6,167 @@ import '../errors.dart';
 /// The QVAC SDK version this package's protocol and contract were built from.
 const String supportedSdkVersion = '0.26.0';
 
-/// Where the QVAC worker lives on this machine: a Bare executable and an
-/// installed `@qvac/sdk` (with its `node_modules`, which hold the native
-/// engines and the Bare modules the bridge imports).
+/// Where the QVAC worker lives on this machine. Either an installed
+/// `@qvac/sdk` with its `node_modules` (a developer's machine), or a
+/// self-contained folder made by `dart run qvac:bundle_runtime` (a shipped
+/// app), see [QvacRuntime.bundled].
 class QvacRuntime {
+  /// An installed `@qvac/sdk`: the bridge script imports the SDK's worker and
+  /// its Bare modules from [nodeModulesDir].
   const QvacRuntime({
     required this.bareExecutable,
-    required this.sdkDir,
-    required this.nodeModulesDir,
+    required String this.sdkDir,
+    required String this.nodeModulesDir,
     this.workerBundle,
-  });
+  }) : bridgeBundle = null;
 
-  /// A worker made by `qvac bundle sdk` (an `index.bundle` with its
+  /// A self-contained runtime folder, the shape a shipped app carries, with
+  /// no `node_modules`:
+  ///
+  ///     <dir>/bare                 the Bare CLI (bare.exe on Windows)
+  ///     <dir>/bridge.bundle        the bridge, packed with bare-tcp and bare-env
+  ///     <dir>/worker/index.bundle  the worker, made by the SDK's bundler
+  ///     <dir>/worker/index.bundle.d/  every native add-on, the bridge's too
+  ///
+  /// `dart run qvac:bundle_runtime` writes it.
+  QvacRuntime.bundled(String dir)
+    : bareExecutable = _join(dir, Platform.isWindows ? 'bare.exe' : 'bare'),
+      bridgeBundle = _join(dir, 'bridge.bundle'),
+      workerBundle = _join(dir, 'worker/index.bundle'),
+      sdkDir = null,
+      nodeModulesDir = null;
+
+  /// A worker made by the SDK's bundler (an `index.bundle` with its
   /// `index.bundle.d/` add-ons beside it). When set, the bridge runs this
-  /// bundle instead of the installed SDK's worker: the shape a shipped app
-  /// carries, with no `node_modules` of the SDK at all.
+  /// bundle instead of the installed SDK's worker.
   final String? workerBundle;
 
-  /// The `bare` binary, normally `bare-sidecar`'s prebuild for this host.
+  /// The packed bridge of a [QvacRuntime.bundled] folder. When set, nothing is
+  /// written to disk to start a worker.
+  final String? bridgeBundle;
+
+  /// The standard Bare CLI for this host.
   final String bareExecutable;
 
-  /// The `@qvac/sdk` package folder.
-  final String sdkDir;
+  /// The `@qvac/sdk` package folder; null in a [QvacRuntime.bundled] folder.
+  final String? sdkDir;
 
-  /// The `node_modules` folder the SDK and its Bare modules resolve from.
-  final String nodeModulesDir;
+  /// The `node_modules` folder the SDK and its Bare modules resolve from;
+  /// null in a [QvacRuntime.bundled] folder.
+  final String? nodeModulesDir;
 
   /// The default worker entry, with every built-in plugin.
-  String get workerEntry => _join(sdkDir, 'dist/src/worker/index.js');
+  String get workerEntry => _join(_installed(sdkDir), 'dist/src/worker/index.js');
 
   /// The SDK's process shim, which runs a worker entry over any duplex stream.
-  String get workerShim => _join(sdkDir, 'dist/src/worker/shim.js');
+  String get workerShim => _join(_installed(sdkDir), 'dist/src/worker/shim.js');
 
-  String module(String name) => _join(nodeModulesDir, name);
+  String module(String name) => _join(_installed(nodeModulesDir), name);
 
-  /// The installed SDK's version, read from its package.json.
+  /// The SDK version: the installed SDK's package.json, or the version the
+  /// bundler stamped into `worker/package.json`.
   String get sdkVersion {
-    final json = jsonDecode(File(_join(sdkDir, 'package.json')).readAsStringSync()) as Map<String, Object?>;
-    return json['version'] as String? ?? 'unknown';
+    final sdk = sdkDir;
+    final bundle = workerBundle;
+    final (path, field) = sdk != null
+        ? (_join(sdk, 'package.json'), 'version')
+        : (_join(File(bundle!).parent.path, 'package.json'), 'qvacSdkVersion');
+    final file = File(path);
+    if (!file.existsSync()) return 'unknown';
+    final json = jsonDecode(file.readAsStringSync()) as Map<String, Object?>;
+    return json[field] as String? ?? 'unknown';
   }
 
   /// Finds a runtime, in this order:
-  ///  1. `QVAC_SDK_DIR` (an `@qvac/sdk` folder) and optional `QVAC_BARE_PATH`;
-  ///  2. a `node_modules/@qvac/sdk` in [searchFrom] or any parent folder;
-  ///  3. `~/.qvac_flutter/runtime/node_modules/@qvac/sdk`, which
-  ///     `tool/install_runtime.sh` writes.
-  static QvacRuntime locate({String? searchFrom, Map<String, String>? environment}) {
+  ///  1. `QVAC_RUNTIME_DIR`, a [QvacRuntime.bundled] folder;
+  ///  2. `QVAC_SDK_DIR` (an `@qvac/sdk` folder) and optional `QVAC_BARE_PATH`;
+  ///  3. the folder a macOS app carries in `Contents/Resources/qvac`, found
+  ///     from [executable] (default: this process);
+  ///  4. a `node_modules/@qvac/sdk` in [searchFrom] or any parent folder;
+  ///  5. `~/.qvac_flutter/runtime/node_modules/@qvac/sdk`, which
+  ///     `dart run qvac:install_runtime` writes.
+  static QvacRuntime locate({String? searchFrom, Map<String, String>? environment, String? executable}) {
     final env = environment ?? Platform.environment;
-    final candidates = <String>[];
-    final fromEnv = env['QVAC_SDK_DIR'];
-    if (fromEnv != null && fromEnv.isNotEmpty) candidates.add(fromEnv);
+
+    // An explicit folder must be complete: falling back to another runtime
+    // would hide a broken bundle.
+    final runtimeDir = env['QVAC_RUNTIME_DIR'];
+    if (runtimeDir != null && runtimeDir.isNotEmpty) {
+      final rt = QvacRuntime.bundled(runtimeDir);
+      final missing = rt.missingFiles;
+      if (missing.isEmpty) return rt;
+      throw QvacWorkerException(
+        'QVAC_RUNTIME_DIR=$runtimeDir is not a complete runtime folder. Missing:\n'
+        '${missing.map((m) => '  $m').join('\n')}\nMake one with: dart run qvac:bundle_runtime',
+        code: 'RUNTIME_NOT_FOUND',
+      );
+    }
+
+    final looked = <String>[];
+    final sdkFromEnv = env['QVAC_SDK_DIR'];
+    if (sdkFromEnv != null && sdkFromEnv.isNotEmpty) {
+      final rt = _installedAt(sdkFromEnv, env);
+      if (rt != null) return rt;
+      looked.add(sdkFromEnv);
+    }
+
+    final appDir = appBundledDir(executable ?? Platform.resolvedExecutable);
+    if (appDir != null) {
+      final rt = QvacRuntime.bundled(appDir);
+      if (rt.missingFiles.isEmpty) return rt;
+      looked.add(appDir);
+    }
+
+    final sdks = <String>[];
     var dir = Directory(searchFrom ?? Directory.current.path).absolute;
     while (true) {
-      candidates.add(_join(dir.path, 'node_modules/@qvac/sdk'));
+      sdks.add(_join(dir.path, 'node_modules/@qvac/sdk'));
       final parent = dir.parent;
       if (parent.path == dir.path) break;
       dir = parent;
     }
     final home = env['HOME'] ?? env['USERPROFILE'];
-    if (home != null) candidates.add(_join(home, '.qvac_flutter/runtime/node_modules/@qvac/sdk'));
-
-    for (final sdk in candidates) {
-      if (!File(_join(sdk, 'dist/src/worker/index.js')).existsSync()) continue;
-      final nodeModules = _nodeModulesOf(sdk);
-      final bare = env['QVAC_BARE_PATH'] ?? _bareIn(nodeModules);
-      if (bare == null || !File(bare).existsSync()) continue;
-      return QvacRuntime(bareExecutable: bare, sdkDir: sdk, nodeModulesDir: nodeModules);
+    if (home != null) sdks.add(_join(home, '.qvac_flutter/runtime/node_modules/@qvac/sdk'));
+    for (final sdk in sdks) {
+      final rt = _installedAt(sdk, env);
+      if (rt != null) return rt;
     }
+    final candidates = [...looked, ...sdks];
     throw QvacWorkerException(
-      'No QVAC runtime found. Run tool/install_runtime.sh, or set QVAC_SDK_DIR to an installed '
-      '@qvac/sdk@$supportedSdkVersion (and QVAC_BARE_PATH to a Bare executable). Looked in:\n'
+      'No QVAC runtime found. Run `dart run qvac:install_runtime`, or set QVAC_SDK_DIR to an installed '
+      '@qvac/sdk@$supportedSdkVersion (and QVAC_BARE_PATH to a Bare executable), or QVAC_RUNTIME_DIR to a '
+      'folder made by `dart run qvac:bundle_runtime`. Looked in:\n'
       '${candidates.map((c) => '  $c').join('\n')}',
       code: 'RUNTIME_NOT_FOUND',
     );
   }
+
+  static QvacRuntime? _installedAt(String sdk, Map<String, String> env) {
+    if (!File(_join(sdk, 'dist/src/worker/index.js')).existsSync()) return null;
+    final nodeModules = _nodeModulesOf(sdk);
+    final bare = env['QVAC_BARE_PATH'] ?? _bareIn(nodeModules);
+    if (bare == null || !File(bare).existsSync()) return null;
+    return QvacRuntime(bareExecutable: bare, sdkDir: sdk, nodeModulesDir: nodeModules);
+  }
+
+  /// The runtime folder a macOS app carries, `Contents/Resources/qvac`, for
+  /// the app whose main executable is [executable]; null elsewhere.
+  static String? appBundledDir(String executable) {
+    // .../Name.app/Contents/MacOS/Name -> .../Name.app/Contents/Resources/qvac
+    final macOS = File(executable).parent;
+    final contents = macOS.parent;
+    if (_name(macOS.path) != 'MacOS' || _name(contents.path) != 'Contents') return null;
+    if (!_name(contents.parent.path).endsWith('.app')) return null;
+    return _join(contents.path, 'Resources/qvac');
+  }
+
+  /// The files of a [QvacRuntime.bundled] folder that are not there; empty for
+  /// an installed runtime with its Bare.
+  List<String> get missingFiles => [
+    bareExecutable,
+    ?bridgeBundle,
+    ?workerBundle,
+  ].where((path) => !File(path).existsSync()).toList();
 
   static String _nodeModulesOf(String sdkDir) {
     // .../node_modules/@qvac/sdk -> .../node_modules
@@ -117,8 +204,16 @@ class QvacRuntime {
   }
 
   @override
-  String toString() => 'QvacRuntime(bare: $bareExecutable, sdk: $sdkDir)';
+  String toString() => sdkDir != null
+      ? 'QvacRuntime(bare: $bareExecutable, sdk: $sdkDir)'
+      : 'QvacRuntime.bundled(${File(bareExecutable).parent.path})';
 }
+
+/// [value] itself, for a runtime that has an installed SDK.
+String _installed(String? value) =>
+    value ?? (throw StateError('A bundled QVAC runtime has no SDK folder or node_modules'));
+
+String _name(String path) => Uri.file(path).pathSegments.lastWhere((s) => s.isNotEmpty, orElse: () => '');
 
 String _join(String a, String b) {
   final sep = Platform.pathSeparator;

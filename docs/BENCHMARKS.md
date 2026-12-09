@@ -1,6 +1,6 @@
 # Benchmarks
 
-All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine. They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet.
+All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine, except the section on the runtime inside the app (2026-12-09). They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet.
 
 **Machine:** Apple M5 Max, 128 GB, macOS 26.7.3. **Software:** QVAC SDK 0.26.0, `@qvac/cli` 0.22.0, Bare 1.40.0, Dart 3.13.7, Flutter 3.47.9.
 **Models:** Qwen3 4B Instruct 2507 Q4_K_M (2.5 GB GGUF), Qwen3 30B-A3B Instruct 2507 Q4_K_M (18.6 GB GGUF).
@@ -21,6 +21,7 @@ Speed and first token are the worker's own `completionStats`. A one-token reply'
 |---|---|
 | start, heartbeat, load, stream a reply, unload, close, process exits | pass |
 | cancel a reply after 5 deltas, then heartbeat and a second reply on the same worker | pass |
+| a bundled runtime folder, with no JavaScript on disk, starts a worker and chats (`QVAC_LIVE_BUNDLE`, 2026-12-09) | pass, 3.3 s |
 
 ## Phase 1 additions
 
@@ -30,6 +31,25 @@ Speed and first token are the worker's own `completionStats`. A one-token reply'
 | Worker from a `qvac bundle sdk` bundle, through the Dart bridge | first ever start 8,774 ms (cold disk and macOS first-run checks of the add-ons), then 263 ms and 265 ms |
 | Worker from installed `node_modules`, same session | 514 ms |
 | `assessModelFit` for `QWEN3_600M_INST_Q4`, no download | answers with a verdict |
+
+## Phase 1: the runtime inside the app (2026-12-09, 06:15 to 06:35, UTC+2)
+
+Same machine and software; Qwen3 4B Instruct 2507 Q4_K_M.
+
+| Run | Result |
+|---|---|
+| `dart run qvac:install_runtime` (npm, pinned) | 226 packages in 29 s |
+| `dart run qvac:bundle_runtime`, offline | 2.0 s (the SDK's bundler alone: 0.57 s) |
+| The folder | 211.9 MB: Bare 47.8 MB, `bridge.bundle` 165 KB, `worker/index.bundle` 12.6 MB, 38 add-on libraries 151.3 MB, 4 privacy manifests, one `package.json`; no JavaScript files |
+| `example/qvac_chat.dart` with `QVAC_RUNTIME_DIR` set to the folder, first run | worker start 6,129 ms (cold disk and macOS first-run checks of the new add-ons), load 4,688 ms, 26 tokens, 142.4 tok/s, first token 42 ms |
+| The same, second run | worker start 260 ms, load 455 ms, 24 tokens, 141.3 tok/s, first token 40 ms |
+| Flutter example, folder in `Contents/Resources/qvac`, signed ad hoc, App Sandbox off | 24 tokens, 143 tok/s, first token 39.3 ms |
+| The same app with the App Sandbox on, model in the app's container | 24 tokens, 130 tok/s, first token 489 ms (one run) |
+| `sandbox_check` on the running processes | the app: sandboxed; its Bare child: sandboxed; the shell that asked: not |
+| `codesign --verify --strict` | the app valid; all 38 add-ons valid |
+| `flutter build macos --release` | 254.3 MB app |
+
+The sandboxed run's first token (489 ms against about 40 ms elsewhere) is a single measurement; its cause was not measured.
 
 ## The server route
 
@@ -56,4 +76,6 @@ cd packages/qvac
 dart run qvac:install_runtime
 dart run example/qvac_chat.dart --model /path/to/qwen3-4b-instruct-2507-q4_k_m.gguf "In three bullet points: why run AI on-device?"
 QVAC_LIVE_MODEL=/path/to/model.gguf dart test -t live
+dart run qvac:bundle_runtime
+QVAC_LIVE_MODEL=/path/to/model.gguf QVAC_LIVE_BUNDLE=~/.qvac_flutter/bundle/darwin-arm64 dart test -t live
 ```

@@ -28,7 +28,7 @@ class QvacWorker implements QvacTransport {
   final Process _process;
   final Socket _socket;
   final RpcClient _rpc;
-  final Directory _bridgeDir;
+  final Directory? _bridgeDir;
   final _OutputTail _output;
   final Duration _grace;
   final Completer<void> _lost = Completer<void>();
@@ -62,21 +62,30 @@ class QvacWorker implements QvacTransport {
     final rt = runtime ?? QvacRuntime.locate();
     final token = _randomBytes(32);
     final server = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
-    final bridgeDir = await Directory.systemTemp.createTemp('qvac_dart_bridge_');
-    final bridge = File('${bridgeDir.path}${Platform.pathSeparator}bridge.mjs');
-    await bridge.writeAsString(bridgeScript(rt));
+    // A bundled runtime carries its bridge packed; an installed one gets a
+    // script written next to nothing, importing from its node_modules.
+    Directory? bridgeDir;
+    var bridge = rt.bridgeBundle;
+    if (bridge == null) {
+      final dir = bridgeDir = await Directory.systemTemp.createTemp('qvac_dart_bridge_');
+      final file = File('${dir.path}${Platform.pathSeparator}bridge.mjs');
+      await file.writeAsString(bridgeScript(rt));
+      bridge = file.path;
+    }
+    final bundle = rt.workerBundle;
+    final entry = bundle != null ? Uri.file(bundle).toString() : rt.workerEntry;
     final output = _OutputTail(onOutput);
 
     final Process process;
     try {
       process = await Process.start(
         rt.bareExecutable,
-        [bridge.path, '${server.port}', rt.workerBundle ?? rt.workerEntry],
+        [bridge, '${server.port}', entry],
         environment: {'QVAC_BRIDGE_TOKEN': _hex(token)},
       );
     } on ProcessException catch (e) {
       await server.close();
-      await bridgeDir.delete(recursive: true);
+      await bridgeDir?.delete(recursive: true);
       throw QvacWorkerException(
         'Could not start Bare at ${rt.bareExecutable}: ${e.message}',
         code: 'WORKER_SPAWN_FAILED',
@@ -95,7 +104,8 @@ class QvacWorker implements QvacTransport {
       process.kill(ProcessSignal.sigkill);
       await server.close();
       final exit = await process.exitCode.timeout(const Duration(seconds: 2), onTimeout: () => -1);
-      await bridgeDir.delete(recursive: true).catchError((_) => bridgeDir);
+      final dir = bridgeDir;
+      if (dir != null) await dir.delete(recursive: true).catchError((_) => dir);
       throw QvacWorkerException(message, code: code, exitCode: exit, output: output.text);
     }
 
@@ -241,7 +251,8 @@ class QvacWorker implements QvacTransport {
     );
     _exitCode ??= exited;
     _socket.destroy();
-    await _bridgeDir.delete(recursive: true).catchError((_) => _bridgeDir);
+    final dir = _bridgeDir;
+    if (dir != null) await dir.delete(recursive: true).catchError((_) => dir);
   }
 
   void _onLost() {
@@ -251,21 +262,35 @@ class QvacWorker implements QvacTransport {
   }
 }
 
-/// The Bare script that connects the worker to this host. Imports are
-/// absolute file URLs into the runtime's `node_modules`, so it runs from any
-/// folder.
+/// The Bare script that connects the worker to an installed runtime's host.
+/// Imports are absolute file URLs into the runtime's `node_modules`, so it
+/// runs from any folder.
 String bridgeScript(QvacRuntime rt) {
   String url(String path) => jsonEncode(Uri.file(path).toString());
-  final bundle = rt.workerBundle;
-  // A bundle attaches its own stow runtime to `Bare.IPC`, so the bridge hands
-  // it the socket there; the installed SDK's shim takes the socket directly.
-  final run = bundle == null
-      ? 'const { runEntry } = await import(${url(rt.workerShim)})\nawait runEntry(socket, entry)'
-      : 'Bare.IPC = socket\nawait import(${url(bundle)})';
-  return '''
+  return _bridge(
+    tcp: url(rt.module('bare-tcp/index.js')),
+    env: url(rt.module('bare-env/index.js')),
+    // The installed SDK's shim takes the socket directly.
+    run: rt.workerBundle == null
+        ? 'const { runEntry } = await import(${url(rt.workerShim)})\nawait runEntry(socket, entry)'
+        : _runBundle,
+  );
+}
+
+/// The bridge of a [QvacRuntime.bundled] folder, with bare specifiers:
+/// `dart run qvac:bundle_runtime` packs it with `bare-tcp` and `bare-env`
+/// into `bridge.bundle`. Its entry argument is the worker bundle's file URL.
+final String bundledBridgeSource = _bridge(tcp: "'bare-tcp'", env: "'bare-env'", run: _runBundle);
+
+// A bundle attaches its own stow runtime to `Bare.IPC`, so the bridge hands it
+// the socket there, then imports the bundle by its file URL.
+const _runBundle = 'Bare.IPC = socket\nawait import(entry)';
+
+String _bridge({required String tcp, required String env, required String run}) =>
+    '''
 // Written by package:qvac (qvac_flutter). Connects a QVAC worker to its Dart host.
-import tcp from ${url(rt.module('bare-tcp/index.js'))}
-import env from ${url(rt.module('bare-env/index.js'))}
+import tcp from $tcp
+import env from $env
 
 const port = Number(Bare.argv[2])
 const entry = Bare.argv[3]
@@ -280,7 +305,6 @@ const socket = tcp.createConnection(port, '127.0.0.1')
 socket.write(typeof Buffer === 'function' ? Buffer.from(proof) : proof)
 $run
 ''';
-}
 
 class _Accepted {
   _Accepted(this.socket, this.subscription, this.leftover);

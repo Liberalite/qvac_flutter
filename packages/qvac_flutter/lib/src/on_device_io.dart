@@ -20,5 +20,9 @@ bool get onDeviceSupported => Platform.isMacOS || Platform.isWindows || Platform
 Future<QvacChatBackend> startOnDevice({void Function(String line)? onOutput}) async {
   if (!onDeviceSupported) throw QvacException(onDeviceStatus, code: 'UNSUPPORTED_PLATFORM');
   final worker = await QvacWorker.start(onOutput: onOutput, appName: 'qvac_flutter');
-  return ClientChatBackend(QvacClient(worker), description: 'On this device: QVAC ${worker.runtime.sdkVersion} worker');
+  final from = worker.runtime.bridgeBundle != null ? 'bundled runtime' : 'installed runtime';
+  return ClientChatBackend(
+    QvacClient(worker),
+    description: 'On this device: QVAC ${worker.runtime.sdkVersion} worker, $from',
+  );
 }

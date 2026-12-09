@@ -44,12 +44,12 @@ The native code stays small: start the worklet, move bytes, stop it. Types, stre
 
 ## Phase 1: desktop production (in progress)
 
-| Step | Status (2026-12-08) |
+| Step | Status (2026-12-09) |
 |---|---|
 | Generate typed Dart from `contract/<version>` | **Done.** `tool/generate.dart` writes `QvacApi` (54 methods + 3 progress variants), `QvacMethod`, 26 vocabularies, error codes and 531 `QvacModels`; a test fails on drift. Typed *response* classes are still maps. |
 | `loadModel` with progress, registry downloads, `assessModelFit` | **Done.** Fit check verified live; the progress callback verified against a local load and in unit tests; a registry download ran once (Whisper Tiny). |
 | Duplex streams (`transcribeStream`, `textToSpeechStream`, ...) | **Done for transcription**, verified live. `textToSpeechStream` is callable through `client.api`; a typed helper and a live test are next. |
-| Bundle Bare, the worker and its addons inside the app | **Spike works:** a `qvac bundle sdk` worker (12 MB script + 157 MB add-ons on macOS) runs from Dart through the bridge (`QvacRuntime.workerBundle`), warm start 263 ms. Left: pack the bridge's own two modules, place Bare and the bundle in the `.app`, sign every add-on, keep the App Sandbox on. |
+| Bundle Bare, the worker and its addons inside the app | **Done on macOS.** `dart run qvac:bundle_runtime` writes a self-contained folder (Bare, a 165 KB `bridge.bundle` packed with bare-tcp and bare-env, the worker from the SDK's own bundler, 37 add-ons; 211.9 MB, no JavaScript files) offline in 2.0 s; `QvacRuntime.bundled(dir)` runs it, warm start 260 ms. The example's build phase copies it into `Contents/Resources/qvac` and signs every add-on with the app's identity; the App Sandbox is on and Bare inherits it (checked with the kernel's `sandbox_check`). The sandboxed app chatted with Qwen3 4B at 130 tok/s. Left: Windows and Linux folders, Developer ID signing with the hardened runtime and notarization, a file picker so a sandboxed app can open a model anywhere on disk. |
 | CI on macOS, Windows and Linux with a tiny model, cached | Not started. |
 
 Exit test: a signed macOS app and a Windows build download a model, chat, transcribe and speak, with no runtime installed beforehand.

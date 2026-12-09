@@ -7,6 +7,7 @@ Unofficial pure-Dart client for [QVAC](https://qvac.tether.io/), Tether's local-
 
 ```bash
 dart run qvac:install_runtime          # pinned QVAC runtime into ~/.qvac_flutter/runtime
+dart run qvac:bundle_runtime           # self-contained folder for apps: QvacRuntime.bundled(...)
 dart run example/qvac_chat.dart --model /path/to/model.gguf "Hello"
 dart test -x live                      # unit tests
 QVAC_LIVE_MODEL=/path/to/model.gguf dart test -t live

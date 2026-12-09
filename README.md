@@ -28,8 +28,10 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Generation, Qwen3 4B | 140 to 147 tok/s; first token 39 to 42 ms |
 | Live transcription (Whisper Tiny, streamed in 100 ms chunks) | heard "The quick brown fox jumps over the lazy dog." word for word |
 | Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
-| Unit tests | 58 (`packages/qvac`) + 4 (`qvac_flutter`) + 2 (example) pass |
-| Live tests against the real worker | 6 pass; the registry chat test (a 382 MB download) has not run yet |
+| Self-contained runtime folder (Bare, bridge, worker, 37 add-ons, no JavaScript files) | 211.9 MB, built in 2.0 s; warm start 260 ms |
+| macOS example with that folder inside the `.app`, signed | chats: 143 tok/s without the App Sandbox, 130 tok/s with it (one run each); its Bare runs in the app's sandbox |
+| Unit tests | 63 (`packages/qvac`) + 4 (`qvac_flutter`) + 2 (example) pass |
+| Live tests against the real worker | 7 pass; the registry chat test (a 382 MB download) has not run yet |
 
 ## How it works
 
@@ -62,6 +64,11 @@ cd packages/qvac && dart run qvac:install_runtime
 
 # chat from plain Dart with any local GGUF model
 dart run example/qvac_chat.dart --model /path/to/model.gguf "Why run AI on-device?"
+
+# the folder a shipped app carries (Bare + packed bridge + bundled worker, no node_modules),
+# written to ~/.qvac_flutter/bundle/<host>; needs Node.js, downloads nothing
+dart run qvac:bundle_runtime
+QVAC_RUNTIME_DIR=~/.qvac_flutter/bundle/darwin-arm64 dart run example/qvac_chat.dart --model /path/to/model.gguf
 ```
 
 ```dart
@@ -112,7 +119,9 @@ cd packages/qvac_flutter/example
 flutter run -d macos   # or windows, linux, chrome, an Android or iOS device
 ```
 
-Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`. The macOS example runs without the App Sandbox, because it starts Bare from your runtime folder and reads models anywhere on disk; a shipped app bundles both instead ([roadmap, phase 1](docs/ROADMAP.md#phase-1-desktop-production)).
+Pick **On this device** and give it a `.gguf` path, or **QVAC server** and a server URL and model alias. For a scripted demo: `--dart-define=QVAC_MODEL=/path/model.gguf --dart-define=QVAC_PROMPT="..."`.
+
+On macOS the example is a sandboxed app that carries its own runtime: run `dart run qvac:bundle_runtime` once before building, and a build phase ([`embed_qvac_runtime.sh`](packages/qvac_flutter/example/macos/embed_qvac_runtime.sh)) copies that folder into `Contents/Resources/qvac` and signs every add-on with the app's identity. Bare inherits the App Sandbox, so a model file must sit inside the app's container, `~/Library/Containers/io.github.liberalite.qvacFlutterExample/Data/`, or come from the QVAC registry.
 
 ## Repository
 
@@ -141,7 +150,7 @@ dart pub get
 
 ## Roadmap
 
-1. **Desktop production (in progress):** done: typed Dart generated from the contract, registry models with download progress, the fit check, duplex streams with live transcription, and the bundled worker running from Dart. Left: ship Bare and the bundle inside a signed app, speech output helpers, CI on three systems.
+1. **Desktop production (in progress):** done: typed Dart generated from the contract, registry models with download progress, the fit check, duplex streams with live transcription, and a signed, sandboxed macOS app that carries Bare and the bundled worker. Left: speech output helpers, the Windows and Linux app folders, CI on three systems.
 2. **Android:** Bare Kit runs the worker; Kotlin only pipes bytes, so the same Dart `bare-rpc` client runs on every platform.
 3. **iOS:** bare-kit-swift behind the same byte pipe.
 4. **Web:** server route today; an in-browser WebGPU engine is a research question for the QVAC team.

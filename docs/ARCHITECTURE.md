@@ -105,7 +105,23 @@ sequenceDiagram
   W-->>D: {"done":true}\n, STREAM response|END
 ```
 
-A worker made by `qvac bundle sdk` starts with `runtime.attach(Bare.IPC)`. In the standard Bare runtime `Bare.IPC` is writable, so the bridge sets it to its socket and imports the bundle; set `QvacRuntime.workerBundle` to use it. That is the form a shipped app carries: Bare, one bundle file and its add-on folder, with no SDK `node_modules`.
+A worker made by `qvac bundle sdk` starts with `runtime.attach(Bare.IPC)`. In the standard Bare runtime `Bare.IPC` is writable, so the bridge sets it to its socket and imports the bundle.
+
+## 3c. The runtime a shipped app carries
+
+`dart run qvac:bundle_runtime` turns the installed runtime into one folder with no `node_modules` and no JavaScript files:
+
+```
+bare                          the Bare CLI
+bridge.bundle                 the bridge, packed by bare-pack with bare-tcp and bare-env
+worker/index.bundle           the worker, from the SDK's own bundler (@qvac/sdk/commands)
+worker/index.bundle.d/        every native add-on, the bridge's three included
+worker/package.json           the SDK version it was built from
+```
+
+The bridge's add-ons (bare-tcp, bare-dns, bare-os) resolve to the worker's own copies, which the tool checks are byte-identical, so each library ships and loads once. `QvacRuntime.bundled(dir)` starts it as `bare bridge.bundle <port> <worker bundle URL>`, with nothing written to disk.
+
+On macOS the example's build phase copies the folder into `Contents/Resources/qvac`, where `QvacRuntime.locate()` looks first, and signs every add-on with the app's identity. The app runs in the App Sandbox; `bare` is signed with exactly `app-sandbox` and `inherit`, so it runs inside the app's sandbox: loopback networking, the app's container as home, and no files outside it.
 
 ## 4. The server route
 

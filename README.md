@@ -55,19 +55,24 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 
 QVAC runs its models in a **worker** on the [Bare](https://bare.pears.com/) runtime. The official JS, Python and Kotlin clients reach the worker over `bare-rpc`, framed by `bare-stow`, carrying the contract's JSON. This package ports those three wire formats to Dart, byte for byte, and checks them against vectors encoded by Holepunch's own JS libraries.
 
-```mermaid
-flowchart LR
-  subgraph app["Your Flutter or Dart app"]
-    UI["Widgets / QvacChatController"] --> C["QvacClient<br/>(54-method contract)"]
-    C --> RPC["bare-rpc + bare-stow<br/>(pure Dart)"]
-    C2["QvacServerClient<br/>(OpenAI API)"]
-  end
-  RPC -- "loopback socket<br/>one-time token" --> B["bridge.mjs<br/>(Bare)"]
-  B --> W["QVAC worker<br/>@qvac/sdk 0.26.0"]
-  W --> E["llama.cpp, Whisper,<br/>TTS, OCR, diffusion"]
-  E --> G["Metal / Vulkan / CUDA"]
-  C2 -- "HTTPS" --> S["qvac serve --openai<br/>(any machine)"]
-  S --> W2["QVAC worker"]
+```text
+  Your Flutter or Dart app
+  ----------------------------------------------------------------------
+  Widgets / QvacChatController
+            |
+  QvacClient (54-method contract)            QvacServerClient (OpenAI API)
+            |                                          |
+  bare-rpc + bare-stow (pure Dart)                     |
+  ----------|------------------------------------------|----------------
+            | loopback socket, one-time token          | HTTPS
+            |                                          |
+  bridge.mjs (Bare)                          qvac serve --openai (any machine)
+            |                                          |
+  QVAC worker (@qvac/sdk 0.26.0)             QVAC worker
+            |
+  llama.cpp, Whisper, TTS, OCR, diffusion
+            |
+  Metal / Vulkan / CUDA
 ```
 
 The official clients hand the worker an inherited socket. Dart's `Process` cannot pass one, so the desktop host starts a short bridge script in Bare that dials back to a loopback port, proves itself with a one-time 32-byte token, and runs the SDK's own worker shim over that connection. From there on the bytes are identical to every other client's. The full design, and why the `bare-sidecar` build of Bare cannot be used, is in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).

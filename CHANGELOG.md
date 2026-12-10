@@ -30,11 +30,13 @@ the owner approved on 2026-12-10, on an M5 Max (numbers in
   `packages/qvac_sdk/test/live_views_test.dart` (the screens against the
   real worker) and a live part of `example/integration_test/on_device_test.dart`
   (the classify and upscale screens inside the sandboxed macOS app).
+- Video ran with Tether's documented Wan 2.2 set, 11.4 GB text encoder
+  included: a 49-frame clip, not smeared. The first run's 17-frame clip came
+  out smeared with either text encoder, so the live test now makes Tether's
+  49-frame smoke-test clip. The video screen still sends 17 frames and gets
+  the worker's default 30 steps, not Turbo's 4; it was not run live.
 - Not checked: what the BCI model reads, since no recording of brain signals
-  ships with QVAC (the calls ran on a made-up signal); video with Tether's
-  documented 11.4 GB text encoder, which did not fit on the disk. With ABot
-  World's 6 GB Q8 encoder instead, video made a 17-frame clip, with smeared
-  frames.
+  ships with QVAC (the calls ran on a made-up signal).
 
 ## Unreleased: Flutter for every feature, the file picker, the federated split
 

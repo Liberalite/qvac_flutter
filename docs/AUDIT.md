@@ -211,9 +211,9 @@ For each of the eight packages, in publishing order (`qvac`, `qvac_sdk_platform_
    - Note which actions are pinned by tag rather than by commit SHA; that's a hardening suggestion, not a fail.
 3. **Docs truth:** take ten numbers from `README.md`, `docs/BENCHMARKS.md` and `docs/SUPPORT.md` and re-measure each, or mark it UNVERIFIED with the reason.
 
-### 10. Features with no live test yet (needs the owner's OK to download)
+### 10. Features with large models (needs the owner's OK to download)
 
-These have unit tests against a scripted worker only:
+Their live tests are in `packages/qvac/test/live_models_test.dart`. They download only with `QVAC_LIVE_DOWNLOAD=1`, and a set of 1 GB or more only with `QVAC_LIVE_DOWNLOAD_LARGE=1` too:
 
 | Feature | Model | Size |
 |---|---|---|
@@ -224,11 +224,14 @@ These have unit tests against a scripted worker only:
 | Image generation | `SD_V2_1_1B_Q4_0` | 2,185.5 MB |
 | Music and audio (3 methods) | the ACE-Step set | 3,277 MB |
 | World scenes (2 methods) | the ABot World set | 13,353.8 MB |
-| Video | the Wan 2.2 TI2V 5B set | 16,340.5 MB |
+| Video | the Wan 2.2 TI2V 5B set | 16,340.5 MB; the test takes about 16 minutes on an M5 Max |
 | Reranking, stereo depth | none in QVAC 0.26.0's model list | needs a local model |
 | Peer discovery | network, not a model | needs a second device |
 
-With the owner's OK, run each feature's live test once its model is on disk, and report it like C8.
+With the owner's OK, run them and report each like C8:
+```bash
+cd packages/qvac && QVAC_LIVE_DOWNLOAD=1 QVAC_LIVE_DOWNLOAD_LARGE=1 dart test -t live test/live_models_test.dart -r expanded
+```
 
 ## The report
 

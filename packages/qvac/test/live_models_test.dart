@@ -18,8 +18,10 @@
 //   ACE-Step 1.5 Turbo (3,277 MB, four files): audioGen, audioUnderstand,
 //     audioEdit
 //   ABot World 0.5B (13,353.8 MB, four files): worldCreateScene, worldStep
-//   Wan 2.2 TI2V 5B (16,340.5 MB, three files): video; QVAC_LIVE_WAN_ENCODER=
-//     UMT5_XXL_ENC_Q8_0 swaps its 11.4 GB text encoder for ABot World's 6.0 GB one
+//   Wan 2.2 TI2V 5B (16,340.5 MB, three files): video, 49 frames; about 15
+//     minutes on an M5 Max, nearly all of it the VAE decode;
+//     QVAC_LIVE_WAN_ENCODER=UMT5_XXL_ENC_Q8_0 swaps its 11.4 GB text encoder
+//     for ABot World's 6.0 GB one
 //
 // Inputs are Tether's own sample pictures, installed with the runtime
 // (@qvac/classification-ggml/test), and what earlier tests here made. What
@@ -387,15 +389,17 @@ void main() {
             onProgress: (_) {},
           );
           timer.loaded();
-          // Its cheap smoke-test shape: 640 x 352 (multiples of 32), 4k+1
-          // frames, Turbo's 4 steps with guidance off.
+          // Tether's cheap smoke-test shape: 640 x 352 (multiples of 32), 49
+          // frames at 24 fps, Turbo's 4 steps with guidance off. At 17 frames
+          // the same seed comes out smeared with either text encoder
+          // (measured 2026-12-10, docs/BENCHMARKS.md).
           final run = client.video(
             modelId: id,
             prompt: 'A white porcelain cup on a wooden table, steam curling upward, slow camera move, warm light',
             width: 640,
             height: 352,
-            videoFrames: 17,
-            fps: 16,
+            videoFrames: 49,
+            fps: 24,
             steps: 4,
             cfgScale: 1,
             seed: 42,
@@ -409,8 +413,10 @@ void main() {
           expect(ascii.decode(avi.sublist(0, 4)), 'RIFF');
           expect(ascii.decode(avi.sublist(8, 11)), 'AVI');
           expect(ticks, isNotEmpty);
+          final s = done.stats?.raw ?? const {};
           return 'encoder ${encoder.name}; AVI ${avi.length} B, ${done.stats?.videoFrames} frames ${done.stats?.width} x ${done.stats?.height} '
-              'at ${done.stats?.fps} fps, ${ticks.length} ticks, generation ${done.stats?.generationMs} ms';
+              'at ${done.stats?.fps} fps, ${ticks.length} ticks, generation ${done.stats?.generationMs} ms '
+              '(text ${s['conditionerMs']} ms, denoise ${s['denoiseMs']} ms, VAE decode ${s['vaeMs']} ms)';
         });
       },
       skip: _skip,

@@ -6,17 +6,17 @@ How `qvac_sdk` reaches a QVAC worker, layer by layer, and why each choice was ma
 
 Every QVAC client, whether JS/TS, Python or Kotlin, drives one **worker**: a JavaScript program on the [Bare](https://bare.pears.com/) runtime that loads models into native engines (llama.cpp, Whisper, Parakeet, TTS, OCR, diffusion) and runs them on Metal, Vulkan, CUDA or the CPU. The clients differ only in how they reach that worker.
 
-```mermaid
-flowchart TB
-  subgraph clients["Official clients"]
-    JS["JS/TS<br/>Node, Bare, Expo"]
-    PY["Python<br/>bare-sidecar + bare-stow-host"]
-    KT["Kotlin<br/>Bare Kit (Android), JVM"]
-  end
-  DART["Dart (this repo)<br/>bare-rpc + bare-stow ported to Dart"]
-  clients -- "bare-rpc over bare-stow" --> W
-  DART -- "bare-rpc over bare-stow" --> W
-  W["QVAC worker (Bare)<br/>@qvac/sdk dist/src/worker/index.js"] --> E["Engines<br/>llama.cpp, whisper.cpp, sd.cpp, ONNX"]
+```text
+  Official clients                                         This repo
+  JS/TS              Python               Kotlin              Dart
+  (Node, Bare,       (bare-sidecar +      (Bare Kit on        (bare-rpc and bare-stow
+   Expo)              bare-stow-host)      Android, JVM)       ported to Dart)
+     |                   |                    |                   |
+     +-------------------+---- bare-rpc over bare-stow -----------+
+                                    |
+             QVAC worker on Bare (@qvac/sdk dist/src/worker/index.js)
+                                    |
+             Engines: llama.cpp, whisper.cpp, sd.cpp, ONNX
 ```
 
 The worker contract is language-neutral. `@qvac/sdk` ships an exporter that writes it as JSON Schema; this repo snapshots it in [`contract/0.26.0`](../contract/0.26.0):
@@ -30,11 +30,14 @@ The worker contract is language-neutral. `@qvac/sdk` ships an exporter that writ
 
 ## 2. The wire, bottom up
 
-```mermaid
-flowchart LR
-  A["Contract JSON<br/>{type: completionStream, ...}"] --> B["bare-rpc frame<br/>uint32 length + compact-encoded header + payload"]
-  B --> C["bare-stow frame<br/>uint32 length + tag (0 control, 1 user)"]
-  C --> D["byte stream<br/>(socket)"]
+```text
+  Contract JSON       {type: completionStream, ...}
+        | goes inside
+  bare-rpc frame      uint32 length + compact-encoded header + payload
+        | goes inside
+  bare-stow frame     uint32 length + tag (0 control, 1 user)
+        | is sent over
+  byte stream         the socket
 ```
 
 | Layer | File | Mirrors |
@@ -47,27 +50,24 @@ flowchart LR
 
 Byte compatibility is tested, not assumed: [`tool/golden_vectors.mjs`](../tool/golden_vectors.mjs) encodes every frame type with Holepunch's JS libraries, and [`test/wire_test.dart`](../packages/qvac/test/wire_test.dart) checks the Dart encoder and decoder against those exact bytes.
 
-A session runs like this:
+A session runs like this (Dart is `QvacWorker`; Bare is the bridge with the worker in it):
 
-```mermaid
-sequenceDiagram
-  participant D as Dart (QvacWorker)
-  participant B as Bare bridge + worker
-  D->>D: listen on 127.0.0.1:0, make a 32-byte token
-  D->>B: spawn bare bridge.mjs <port> <worker entry>, token in env
-  B->>D: connect, send token
-  D->>B: stow control {"type":"configure","grace":10000}
-  B->>D: stow control {"type":"ready"}
-  D->>B: rpc request {"type":"__init_config", homeDir, runtimeContext, config}
-  B->>D: rpc response {"success":true}
-  D->>B: rpc request {"type":"loadModel", modelSrc, modelType, requestId}
-  B->>D: rpc response {"type":"loadModel","success":true,"modelId":"..."}
-  D->>B: rpc request {"type":"completionStream", ...} + open response stream
-  B-->>D: stream data: {"events":[{"type":"contentDelta","text":"..."}]}\n ...
-  B->>D: stream end
-  D->>B: stow control {"type":"terminate"}
-  B->>D: stow control {"type":"exit"}, process exits
-```
+| # | From, to | What |
+|---|---|---|
+| 1 | Dart | listens on `127.0.0.1:0` and makes a 32-byte token |
+| 2 | Dart to Bare | spawns `bare bridge.mjs <port> <worker entry>`, the token in its environment |
+| 3 | Bare to Dart | connects and sends the token |
+| 4 | Dart to Bare | stow control `{"type":"configure","grace":10000}` |
+| 5 | Bare to Dart | stow control `{"type":"ready"}` |
+| 6 | Dart to Bare | rpc request `{"type":"__init_config", homeDir, runtimeContext, config}` |
+| 7 | Bare to Dart | rpc response `{"success":true}` |
+| 8 | Dart to Bare | rpc request `{"type":"loadModel", modelSrc, modelType, requestId}` |
+| 9 | Bare to Dart | rpc response `{"type":"loadModel","success":true,"modelId":"..."}` |
+| 10 | Dart to Bare | rpc request `{"type":"completionStream", ...}`, and opens a response stream |
+| 11 | Bare to Dart | stream data `{"events":[{"type":"contentDelta","text":"..."}]}\n`, once per piece of the reply |
+| 12 | Bare to Dart | stream end |
+| 13 | Dart to Bare | stow control `{"type":"terminate"}` |
+| 14 | Bare to Dart | stow control `{"type":"exit"}`; the process exits |
 
 ## 3. The desktop host, and why it uses a bridge
 
@@ -90,20 +90,15 @@ Security of that hop:
 
 Four methods stream in both directions (`transcribeStream`, `textToSpeechStream`, `bciTranscribeStream`, `completionOrchestrate`). The request opens with its stream flag set; nothing is written until the worker opens its end, writes stop while it pauses the stream, and the first chunk is the JSON payload, followed by raw audio or text:
 
-```mermaid
-sequenceDiagram
-  participant D as Dart
-  participant W as Worker
-  D->>W: REQUEST (stream=OPEN) + STREAM response|OPEN
-  W->>D: STREAM request|OPEN
-  D->>W: STREAM request|DATA {"type":"transcribeStream","modelId":...}
-  loop every 100 ms of audio
-    D->>W: STREAM request|DATA raw f32le samples
-    W-->>D: STREAM response|DATA {"text":" The quick"}\n
-  end
-  D->>W: STREAM request|END
-  W-->>D: {"done":true}\n, STREAM response|END
-```
+| # | From, to | What |
+|---|---|---|
+| 1 | Dart to worker | `REQUEST` (stream=OPEN) and `STREAM response\|OPEN` |
+| 2 | Worker to Dart | `STREAM request\|OPEN` |
+| 3 | Dart to worker | `STREAM request\|DATA` `{"type":"transcribeStream","modelId":...}` |
+| 4 | Dart to worker | `STREAM request\|DATA` raw f32le samples; steps 4 and 5 repeat for every 100 ms of audio |
+| 5 | Worker to Dart | `STREAM response\|DATA` `{"text":" The quick"}\n` |
+| 6 | Dart to worker | `STREAM request\|END` |
+| 7 | Worker to Dart | `{"done":true}\n`, then `STREAM response\|END` |
 
 A worker made by `qvac bundle sdk` starts with `runtime.attach(Bare.IPC)`. In the standard Bare runtime `Bare.IPC` is writable, so the bridge sets it to its socket and imports the bundle.
 
@@ -127,21 +122,19 @@ The tool builds for the computer it runs on (darwin-arm64, darwin-x64, win32-x64
 
 On Android and iOS the worker runs inside the app on Bare Kit, started by the harness bare-stow generated for it: Tether's own archive on Android, and on iOS the `QvacWorker` Swift package that `install_ios_runtime` builds with QVAC's bundler (Tether ships no iOS archive). The harness also speaks bare-stow's control frames (`configure`, `ready`, `terminate`, `exit`), so the native side hands Dart the bare-rpc stream itself. Kotlin (`QvacSdkPlugin.kt`) and Swift (`QvacSdkPlugin.swift`) do the same four things on the same two channels: start and stop the worklet, move bytes on a binary `BasicMessageChannel` (one writer keeps Dart's frames in order), suspend and resume it with the app, and report its exit. Dart's [`QvacMobileWorker`](../packages/qvac_sdk/lib/src/mobile_worker.dart) is the transport for both, with the same `RpcClient` as on desktop. The plugins live in their own packages, [`qvac_sdk_android`](../packages/qvac_sdk_android) and [`qvac_sdk_ios`](../packages/qvac_sdk_ios), and reach Dart through [`qvac_sdk_platform_interface`](../packages/qvac_sdk_platform_interface).
 
-```mermaid
-sequenceDiagram
-  participant D as Dart (QvacMobileWorker)
-  participant N as Swift or Kotlin plugin
-  participant W as Worklet (Bare Kit) + QVAC worker
-  D->>N: start {startTimeoutMs, graceMs, allowSimulator}
-  N->>N: check the device again (iOS 17, simulator; Android 10, arm64, emulator)
-  N->>W: harness start: configure, wait for ready
-  N->>D: {platform, homeDir, deviceModel, profile}
-  D->>W: bytes: rpc __init_config {homeDir, runtimeContext, config}
-  W->>D: bytes: rpc replies and streams
-  D->>N: stop
-  N->>W: terminate (killed after the grace)
-  N->>D: exit code
-```
+Dart is `QvacMobileWorker`, the plugin is the Swift or Kotlin side, and the worklet is Bare Kit with the QVAC worker in it:
+
+| # | From, to | What |
+|---|---|---|
+| 1 | Dart to plugin | start `{startTimeoutMs, graceMs, allowSimulator}` |
+| 2 | Plugin | checks the device again (iOS 17, simulator; Android 10, arm64, emulator) |
+| 3 | Plugin to worklet | harness start: `configure`, then waits for `ready` |
+| 4 | Plugin to Dart | `{platform, homeDir, deviceModel, profile}` |
+| 5 | Dart to worklet | bytes: rpc `__init_config` `{homeDir, runtimeContext, config}` |
+| 6 | Worklet to Dart | bytes: rpc replies and streams |
+| 7 | Dart to plugin | stop |
+| 8 | Plugin to worklet | `terminate` (killed after the grace period) |
+| 9 | Plugin to Dart | the exit code |
 
 On iOS Bare Kit runs on JavaScriptCore, so the app needs no extra entitlement and a free Apple account can sign it (V8 would need extended virtual addressing). `__init_config` carries the runtime context QVAC's own clients send: its Kotlin transport's on Android, its Expo client's on iOS (`runtime: react-native`, which turns on the worker's phone limits).
 
@@ -153,18 +146,27 @@ On iOS Bare Kit runs on JavaScriptCore, so the app needs no extra entitlement an
 
 `QvacClient` has a function for every one of the contract's 54 methods, named as in the JS SDK (`completion`, `batchCompletion`, `completionOrchestrate`, `transcribe`, `audioGen`, `worldStep`, `openSession`, ...; [COVERAGE.md](COVERAGE.md) has them all), built on the generated `QvacApi`. They live in mixins by area (`lib/src/calls/`: text, audio, vision, runtime); a `QvacSession` is a `QvacClient` over a transport that stamps the session's id on every request. A long call returns a [`QvacRun`](../packages/qvac/lib/src/run.dart): the stream of what arrives (events, tokens, audio, blocks, progress) and a `result` future, the Dart shape of the JS handles' stream-plus-promises. One implementation folds every call's frames, so starting, buffering, cancelling and errors behave the same for all of them; it is built on a `StreamController`, so a cancel returns at once even while the worker sends nothing.
 
-```mermaid
-flowchart TB
-  UI["Your widgets, or the ready-made screens<br/>(QvacImageView, QvacRuntimeView, ...)"] --> CTRL["Controllers: chat, voice in and out, search on either route;<br/>images, upscale, OCR, classify, translate, music, video,<br/>worlds, runtime status, model downloads on device"]
-  CTRL --> CONN["QvacConnection (one per app)"]
-  CONN --> OD["OnDeviceConnection<br/>QvacClient over QvacWorker"]
-  CONN --> SV["ServerConnection<br/>QvacServerClient (every platform)"]
-  SUP["QvacSupport.check(detectQvacDevice())<br/>OS, version, CPU, memory"] --> CQ["connectQvac()"]
-  CQ -- "on device: measured or QVAC docs" --> OD
-  CQ -- "otherwise" --> NS["QvacNotSupportedException<br/>with the reason"]
-  APP["connectQvacServer(url)<br/>the app's explicit choice"] --> SV
-  FIT["QvacSupport.checkFit<br/>(the worker's assessModelFit)"] -. "before a registry model loads" .- OD
+```text
+  Your widgets, or the ready-made screens (QvacImageView, QvacRuntimeView, ...)
+        |
+  Controllers: chat, voice in and out, search on either route;
+               images, upscale, OCR, classify, translate, music, video,
+               worlds, runtime status, model downloads on device
+        |
+  QvacConnection (one per app)
+        |
+        +-- OnDeviceConnection: QvacClient over QvacWorker
+        |
+        +-- ServerConnection: QvacServerClient (every platform)
 ```
+
+| Connection | Made by | When |
+|---|---|---|
+| `OnDeviceConnection` | `connectQvac()` | `QvacSupport.check(detectQvacDevice())` finds QVAC measured or documented to run on this device (OS, version, CPU, memory) |
+| none: `QvacNotSupportedException` with the reason | `connectQvac()` | any other device |
+| `ServerConnection` | `connectQvacServer(url)` | only as the app's explicit choice |
+
+On device, `QvacSupport.checkFit` (the worker's `assessModelFit`) runs before a registry model loads.
 
 [`connectQvac`](../packages/qvac_sdk/lib/src/on_device_io.dart) asks [`QvacSupport`](../packages/qvac/lib/src/support.dart) first and starts the worker only where QVAC is measured or documented to run ([SUPPORT.md](SUPPORT.md)); every other device gets `QvacNotSupportedException` with the reason, and a worker that fails to start throws its own error. Nothing switches to a server by itself: QVAC's promise is that no data leaves the device, so a server is only the app's explicit choice (`connectQvacServer`). Each controller switches on the sealed connection, so one controller serves both routes: on device it uses the worker's streaming calls, on a server the OpenAI routes (`/v1/audio/transcriptions`, `/v1/audio/speech`, `/v1/embeddings`). The controllers never close the connection; whoever made it does. The on-device-only controllers (images, upscaling, OCR, classification, translation, music, video, worlds, the runtime's status, model downloads) share one base, `QvacFeatureController`: a load checks a registry model's fit before anything downloads (all files of a multi-file model together), a long call runs as a `QvacRun` whose stream feeds the UI and whose cancel is `stop()`, a server connection gets a plain sentence instead of a request, and a disposed controller unloads its model. Each has a ready-made Material 3 screen over it, so an app can use the screen, or only the controller under its own widgets.
 

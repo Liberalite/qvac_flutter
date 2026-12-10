@@ -22,6 +22,16 @@ sealed class QvacConnection {
   /// True when inference happens on this device.
   bool get onDevice;
 
+  /// The models the controllers on this connection have loaded: model id to
+  /// what it was loaded from (a registry name, a file, a server alias). The
+  /// runtime controller reads it to describe each one.
+  Map<String, String> get loadedModels => Map.unmodifiable(_loaded);
+  final Map<String, String> _loaded = {};
+
+  /// Records that [modelId] was loaded from [source]; [source] null forgets it.
+  void trackModel(String modelId, String? source) =>
+      source == null ? _loaded.remove(modelId) : _loaded[modelId] = source;
+
   /// A chat backend on this connection. With [ownsConnection], closing the
   /// backend closes the connection too.
   QvacChatBackend chatBackend({bool ownsConnection = false});

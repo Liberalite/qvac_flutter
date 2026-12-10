@@ -52,6 +52,7 @@ public final class QvacSdkPlugin: NSObject, FlutterPlugin {
       codec: FlutterBinaryCodec.sharedInstance(), taskQueue: messenger.makeBackgroundTaskQueue?())
     let plugin = QvacSdkPlugin(control: control, bytes: bytes)
     registrar.addMethodCallDelegate(plugin, channel: control)
+    QvacFiles.register(with: registrar)
     bytes.setMessageHandler { message, reply in
       if let data = message as? Data { plugin.write(data) }
       reply(nil)

@@ -1,0 +1,38 @@
+name: qvac_sdk_ios
+description: >-
+  The iOS implementation of qvac_sdk, the unofficial Flutter SDK for Tether's
+  QVAC local AI: runs the QVAC worker in the app on Bare Kit (JavaScriptCore).
+version: 0.1.0
+repository: https://github.com/Liberalite/qvac_sdk/tree/main/packages/qvac_sdk_ios
+issue_tracker: https://github.com/Liberalite/qvac_sdk/issues
+topics:
+  - ai
+  - on-device
+  - qvac
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  qvac_sdk_platform_interface: ^0.1.0
+
+dev_dependencies:
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter
+  qvac: 0.1.0
+
+flutter:
+  plugin:
+    implements: qvac_sdk
+    platforms:
+      # Swift Package Manager only (ios/qvac_sdk_ios/Package.swift): Bare Kit
+      # ships as a Swift package.
+      ios:
+        pluginClass: QvacSdkPlugin
+        dartPluginClass: QvacSdkIOS

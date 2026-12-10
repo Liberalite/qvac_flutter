@@ -1,4 +1,4 @@
-// qvac_sdk's Android side: runs the QVAC worker in the app on Bare Kit and
+// qvac_sdk_android, the Android side of qvac_sdk: runs the QVAC worker in the app on Bare Kit and
 // pipes its IPC bytes to Dart. The worker, its add-ons and Bare Kit come from
 // Tether's own Android archive (io.tether:qvac-sdk-android*), which is not on
 // Maven Central: `dart run qvac:install_android_runtime <profile>` puts it in
@@ -9,7 +9,7 @@
 //   qvacAndroidMaven=/path   (optional) another folder holding the extracted archive
 
 group = "io.github.liberalite.qvac_sdk"
-version = "0.1.0-dev.2"
+version = "0.1.0"
 
 buildscript {
     val kotlinVersion = "2.4.0"
@@ -25,7 +25,7 @@ buildscript {
 }
 
 // Keep equal to supportedSdkVersion in packages/qvac/lib/src/io/runtime.dart
-// (a test in packages/qvac_sdk checks it).
+// (a test in packages/qvac_sdk_android checks it).
 val qvacSdkVersion = "0.26.0"
 
 val qvacProfile = (findProperty("qvacAndroidProfile") as String?)?.trim()?.ifEmpty { null } ?: "llm"

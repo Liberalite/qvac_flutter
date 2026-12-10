@@ -59,6 +59,7 @@ class QvacVoiceOutController extends QvacFeatureController {
   }
 
   /// Stops speech being made on device; what was made is dropped.
+  @override
   Future<void> stop() async {
     final sub = _sub;
     _sub = null;

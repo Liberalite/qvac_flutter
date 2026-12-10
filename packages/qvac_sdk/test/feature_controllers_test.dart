@@ -7,63 +7,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:qvac_sdk/qvac_sdk.dart';
 
-/// A scripted QVAC worker: [reply] answers calls, [frames] answers server and
-/// duplex streams (null: stays quiet until cancelled).
-class FakeWorker implements QvacTransport {
-  FakeWorker({required this.reply, this.frames});
-  final Map<String, Object?> Function(Map<String, Object?> p) reply;
-  final List<Map<String, Object?>>? Function(Map<String, Object?> p)? frames;
-  final sent = <Map<String, Object?>>[];
-  final upstream = <int>[];
-  var cancelled = 0;
-
-  @override
-  Future<Map<String, Object?>> call(Map<String, Object?> p) async {
-    sent.add(p);
-    return reply(p);
-  }
-
-  @override
-  Stream<Map<String, Object?>> callStream(Map<String, Object?> p) => _script(p, null);
-
-  @override
-  Stream<Map<String, Object?>> callDuplex(Map<String, Object?> p, Stream<List<int>> up) => _script(p, up);
-
-  Stream<Map<String, Object?>> _script(Map<String, Object?> p, Stream<List<int>>? up) {
-    sent.add(p);
-    final script = frames?.call(p);
-    StreamSubscription<List<int>>? upSub;
-    late final StreamController<Map<String, Object?>> c;
-    c = StreamController(
-      onListen: () {
-        if (up != null) {
-          // As the worker does: answer once all the audio is in.
-          upSub = up.listen(upstream.addAll, onDone: () => _play(c, script));
-        } else {
-          _play(c, script);
-        }
-      },
-      onCancel: () async {
-        cancelled++;
-        await upSub?.cancel();
-      },
-    );
-    return c.stream;
-  }
-
-  Future<void> _play(StreamController<Map<String, Object?>> c, List<Map<String, Object?>>? script) async {
-    if (script == null) return;
-    for (final f in script) {
-      await Future<void>.delayed(Duration.zero);
-      if (c.isClosed) return;
-      c.add(f);
-    }
-    await c.close();
-  }
-
-  @override
-  Future<void> close() async {}
-}
+import 'fake_worker.dart';
 
 const _support = QvacSupport(level: QvacSupportLevel.measured, reason: 'test');
 

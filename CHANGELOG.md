@@ -1,6 +1,41 @@
 # Changelog
 
-## Unreleased
+## Unreleased: Flutter for every feature, the file picker, the federated split
+
+The Flutter side catches up with `qvac`: every feature group the contract
+covers has a controller and a ready-made screen (owner, 2026-12-09: "the
+absolute best of the best utilities for QVAC in Flutter").
+
+- `qvac_sdk` adds, on device: `QvacImageController`, `QvacUpscaleController`,
+  `QvacOcrController`, `QvacClassifyController`, `QvacTranslateController`,
+  `QvacMusicController`, `QvacVideoController`, `QvacWorldController`,
+  `QvacRuntimeController` (the device as the worker sees it, capabilities,
+  loaded models, pause and resume, and pausing while the app is hidden) and
+  `QvacModelsController` (the registry, the fit check, downloads and loads
+  with progress). Each has a Material 3 screen (`QvacImageView` and the
+  rest), and `QvacModelLoader` is the model line any screen can use. A model
+  made of several files is checked for fit as a whole before it downloads; a
+  QVAC server gets a plain sentence for a device-only feature; a controller
+  unloads its model when disposed.
+- `QvacFilePicker`: the Open panel with security-scoped bookmarks on macOS
+  and the Files picker on iOS, so a sandboxed app opens a model from
+  anywhere the user picks and reopens it on the next launch. QVAC checks a
+  local model by listing its folder, which the sandbox does not grant, so the
+  picker hands out a link to the file in the app's own folder. Measured in
+  the sandboxed macOS example: a Qwen3 4B GGUF from another app's container,
+  picked, then reopened from its bookmark after a relaunch, loaded.
+- The example app has a screen per feature in a side menu (a drawer on
+  narrow screens), keeps screens alive so a loaded model stays loaded, and
+  remembers the picked model across launches.
+- Federated: `qvac_sdk_platform_interface`, `qvac_sdk_android`,
+  `qvac_sdk_ios` and `qvac_sdk_desktop`, endorsed by `qvac_sdk`. Files moved;
+  the app-facing API is the same.
+- `docs/COVERAGE.md` names the Flutter controller for each contract method.
+- Found: with Flutter 3.47.9 any `showDialog` in an app makes `flutter build
+  macos --release` fail in the AOT snapshotter (`_window_macos.dart`); the
+  example asks for a file path on a page instead.
+
+## Unreleased: 100% of the worker contract in `qvac`
 
 Every method of QVAC's worker contract has an easy typed function (owner,
 2026-12-09: "100% complete, so the future is only maintenance and

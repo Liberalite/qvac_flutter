@@ -22,6 +22,10 @@ dependencies:
   flutter:
     sdk: flutter
   qvac: ^0.1.0
+  qvac_sdk_android: ^0.1.0
+  qvac_sdk_desktop: ^0.1.0
+  qvac_sdk_ios: ^0.1.0
+  qvac_sdk_platform_interface: ^0.1.0
 
 dev_dependencies:
   flutter_lints: 6.0.0
@@ -31,19 +35,16 @@ dev_dependencies:
 
 flutter:
   plugin:
+    # Federated: each platform's code ships in its own package, endorsed here,
+    # so apps depend on qvac_sdk alone.
     platforms:
-      # Android and iOS run the QVAC worker in the app on Bare Kit. macOS,
-      # Windows and Linux start it in a Bare process from Dart: no native code.
       android:
-        package: io.github.liberalite.qvac_sdk
-        pluginClass: QvacSdkPlugin
-      # Swift Package Manager only (ios/qvac_sdk/Package.swift): Bare Kit
-      # ships as a Swift package.
+        default_package: qvac_sdk_android
       ios:
-        pluginClass: QvacSdkPlugin
+        default_package: qvac_sdk_ios
       macos:
-        dartPluginClass: QvacSdkDesktop
+        default_package: qvac_sdk_desktop
       windows:
-        dartPluginClass: QvacSdkDesktop
+        default_package: qvac_sdk_desktop
       linux:
-        dartPluginClass: QvacSdkDesktop
+        default_package: qvac_sdk_desktop

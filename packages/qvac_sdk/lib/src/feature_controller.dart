@@ -5,9 +5,12 @@ import 'package:qvac/qvac.dart';
 
 import 'connection.dart';
 
-/// What the voice and search controllers share: the [connection] they run
-/// on, the model they loaded, its download progress, whether they are busy,
-/// and the last error in plain words.
+/// What every feature controller shares: the [connection] it runs on, the
+/// model it loaded, its download progress, whether it is busy, and the last
+/// error in plain words.
+///
+/// A controller never closes [connection]. When it is disposed it unloads
+/// the model it loaded, so a page that goes away frees its memory.
 abstract class QvacFeatureController extends ChangeNotifier {
   QvacFeatureController(this.connection);
 
@@ -22,13 +25,23 @@ abstract class QvacFeatureController extends ChangeNotifier {
   @protected
   Map<String, Object?>? get defaultModelConfig => null;
 
+  /// For a feature a QVAC server does not offer: its name as a sentence
+  /// starts, such as `Image generation`. On a [ServerConnection] such a
+  /// controller then says, in plain words, that it runs on this device only.
+  @protected
+  String? get onDeviceOnly => null;
+
   /// What the model was loaded from: a registry name, a file, a server alias.
   String? modelSource;
 
   /// The name calls use: the worker's model id, or the server's alias.
   String? modelId;
 
+  /// Loading a model.
   bool busy = false;
+
+  /// A call is running; [stop] ends it.
+  bool running = false;
   String? error;
 
   /// Download progress (0 to 100) of the model being loaded.
@@ -36,6 +49,9 @@ abstract class QvacFeatureController extends ChangeNotifier {
 
   /// The worker's fit check of the last registry model loaded on device.
   QvacSupport? fit;
+
+  Future<void> Function()? _stop;
+  bool _disposed = false;
 
   bool get ready => modelId != null && !busy;
 
@@ -49,35 +65,104 @@ abstract class QvacFeatureController extends ChangeNotifier {
       case OnDeviceConnection(:final client):
         final config = modelConfig ?? defaultModelConfig;
         final registry = QvacModels.byName[source];
-        final String id;
         if (registry != null) {
-          final check = fit = await QvacSupport.checkFit(client, [registry]);
-          if (check.level == QvacSupportLevel.unsupported) {
-            throw QvacException(check.reason, code: 'MODEL_DOES_NOT_FIT');
-          }
-          id = await client.loadRegistryModel(
-            registry,
-            modelConfig: config,
-            onProgress: (p) {
-              progress = p.percentage;
-              notifyListeners();
-            },
-          );
+          await _checkFit(client, [registry]);
+          _replace(await client.loadRegistryModel(registry, modelConfig: config, onProgress: _onProgress), source);
         } else {
-          id = await client.loadModel(modelSrc: source, modelType: modelType, modelConfig: config);
+          _replace(await client.loadModel(modelSrc: source, modelType: modelType, modelConfig: config), source);
         }
-        final previous = modelId;
-        modelId = id;
-        if (previous != null) unawaited(client.unloadModel(previous).catchError((Object _) {}));
       case ServerConnection(:final server):
+        if (onDeviceOnly != null) throw notOnServer();
         final aliases = await server.models();
         if (!aliases.contains(source)) {
           throw unknownServerModel(source, aliases);
         }
         modelId = source;
+        modelSource = source;
     }
-    modelSource = source;
   });
+
+  /// Loads a model made of several registry files, such as an AudioGen or
+  /// video model: [parts] are checked for fit together before anything is
+  /// downloaded, then the worker loads [modelSrc] (or nothing, when every
+  /// file is named in [modelConfig]) as [label].
+  @protected
+  Future<void> loadParts({
+    required List<QvacModel> parts,
+    String? modelSrc,
+    required Map<String, Object?> modelConfig,
+    required String label,
+  }) => run(() async {
+    final client = deviceClient();
+    await _checkFit(client, parts);
+    _replace(
+      await client.loadModel(
+        modelSrc: modelSrc,
+        modelType: modelType,
+        modelConfig: modelConfig,
+        onProgress: _onProgress,
+      ),
+      label,
+    );
+  });
+
+  /// Unloads the model this controller loaded, if any.
+  Future<void> unloadModel() async {
+    final id = modelId;
+    if (id == null) return;
+    modelId = null;
+    modelSource = null;
+    connection.trackModel(id, null);
+    notifyListeners();
+    if (connection case OnDeviceConnection(:final client)) {
+      await client.unloadModel(id).catchError((Object _) {});
+    }
+  }
+
+  /// The worker on this device, or a plain error on a QVAC server for a
+  /// feature it does not offer.
+  @protected
+  QvacClient deviceClient() => switch (connection) {
+    OnDeviceConnection(:final client) => client,
+    ServerConnection() => throw notOnServer(),
+  };
+
+  /// The error a server connection gets for an on-device-only feature.
+  @protected
+  QvacException notOnServer() => QvacException(
+    '${onDeviceOnly ?? 'This'} runs only on this device: a QVAC server does not offer it. '
+    'Run QVAC on this device to use it.',
+    code: 'NOT_ON_SERVER',
+  );
+
+  /// The loaded model's id, or a plain error saying to load one first.
+  @protected
+  String requireModel() => modelId ?? (throw const QvacException('Load a model for this first.', code: 'NO_MODEL'));
+
+  Future<void> _checkFit(QvacClient client, List<QvacModel> models) async {
+    final check = fit = await QvacSupport.checkFit(client, models);
+    if (check.level == QvacSupportLevel.unsupported) {
+      throw QvacException(check.reason, code: 'MODEL_DOES_NOT_FIT');
+    }
+  }
+
+  void _onProgress(ModelProgress p) {
+    progress = p.percentage;
+    notifyListeners();
+  }
+
+  void _replace(String id, String source) {
+    final previous = modelId;
+    modelId = id;
+    modelSource = source;
+    connection.trackModel(id, source);
+    if (previous != null && previous != id) {
+      connection.trackModel(previous, null);
+      if (connection case OnDeviceConnection(:final client)) {
+        unawaited(client.unloadModel(previous).catchError((Object _) {}));
+      }
+    }
+  }
 
   /// Runs [action] as this controller's busy work: clears [error] first, and
   /// keeps the error's message in plain words if it fails.
@@ -95,6 +180,83 @@ abstract class QvacFeatureController extends ChangeNotifier {
       progress = null;
       notifyListeners();
     }
+  }
+
+  /// Runs one long call of the loaded model on this device: [start] begins
+  /// it, each item it streams goes to [onItem] (then listeners hear of it),
+  /// and its result is returned. [stop] cancels it in the worker; a stop is
+  /// not an error. Returns null when it failed or was stopped, with [error]
+  /// set for a failure.
+  @protected
+  Future<R?> runCall<E, R>(
+    QvacRun<E, R> Function(QvacClient client, String modelId) start, {
+    void Function(E item)? onItem,
+  }) => _guard(() async {
+    final run = start(deviceClient(), requireModel());
+    final sub = run.listen((item) {
+      onItem?.call(item);
+      notifyListeners();
+    }, onError: (Object _) {}); // the result carries the same error
+    _stop = sub.cancel;
+    return run.result;
+  });
+
+  /// As [runCall], for a call that answers once: [start] gets the request id
+  /// it should send, so [stop] can cancel it by that id.
+  @protected
+  Future<R?> runRequest<R>(Future<R> Function(QvacClient client, String modelId, String requestId) start) => _guard(() {
+    final client = deviceClient();
+    final requestId = newRequestId();
+    _stop = () => client.cancel(requestId: requestId).catchError((Object _) {});
+    return start(client, requireModel(), requestId);
+  });
+
+  Future<R?> _guard<R>(Future<R> Function() call) async {
+    if (running || busy) return null;
+    error = null;
+    running = true;
+    notifyListeners();
+    try {
+      return await call();
+    } on Object catch (e) {
+      if (!isCancelled(e)) error = plainError(e);
+      return null;
+    } finally {
+      _stop = null;
+      running = false;
+      notifyListeners();
+    }
+  }
+
+  /// Stops the running call, keeping what it made so far.
+  Future<void> stop() async {
+    final stop = _stop;
+    _stop = null;
+    await stop?.call();
+  }
+
+  /// Tells listeners, unless this controller was disposed: a call that
+  /// ends after its page went away changes nothing on screen.
+  @override
+  void notifyListeners() {
+    if (!_disposed) super.notifyListeners();
+  }
+
+  /// Clears [error].
+  void clearError() {
+    error = null;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    // This controller's own run only: a subclass ends what it started itself.
+    final stop = _stop;
+    _stop = null;
+    if (stop != null) unawaited(stop());
+    unawaited(unloadModel());
+    super.dispose();
   }
 }
 

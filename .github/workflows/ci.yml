@@ -54,9 +54,17 @@ jobs:
           channel: stable
           cache: true
       - run: flutter pub get
-      - run: flutter analyze packages/qvac_sdk
+      - run: flutter analyze packages/qvac_sdk packages/qvac_sdk_platform_interface packages/qvac_sdk_android packages/qvac_sdk_ios packages/qvac_sdk_desktop
       - run: flutter test
         working-directory: packages/qvac_sdk
+      - run: flutter test
+        working-directory: packages/qvac_sdk_platform_interface
+      - run: flutter test
+        working-directory: packages/qvac_sdk_android
+      - run: flutter test
+        working-directory: packages/qvac_sdk_ios
+      - run: flutter test
+        working-directory: packages/qvac_sdk_desktop
       - run: flutter test
         working-directory: packages/qvac_sdk/example
       - run: flutter build web

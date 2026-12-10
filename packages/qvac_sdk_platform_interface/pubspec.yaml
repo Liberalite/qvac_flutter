@@ -1,0 +1,28 @@
+name: qvac_sdk_platform_interface
+description: >-
+  The platform interface of qvac_sdk, the unofficial Flutter SDK for Tether's
+  QVAC local AI: the worker's byte pipe, a worker process, and the file picker.
+version: 0.1.0
+repository: https://github.com/Liberalite/qvac_sdk/tree/main/packages/qvac_sdk_platform_interface
+issue_tracker: https://github.com/Liberalite/qvac_sdk/issues
+topics:
+  - ai
+  - on-device
+  - qvac
+
+environment:
+  sdk: ^3.11.0
+  flutter: ">=3.41.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+  plugin_platform_interface: ^2.1.8
+  qvac: ^0.1.0
+
+dev_dependencies:
+  flutter_lints: 6.0.0
+  flutter_test:
+    sdk: flutter

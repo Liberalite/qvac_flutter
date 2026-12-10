@@ -13,6 +13,7 @@ class EmbeddingWorker implements QvacTransport {
     return switch (p['type']) {
       'loadModel' => {'type': 'loadModel', 'success': true, 'modelId': 'e1'},
       'assessModelFit' => {'type': 'assessModelFit', 'verdict': 'fits', 'pools': <Object?>[], 'models': <Object?>[]},
+      'unloadModel' => {'type': 'unloadModel', 'success': true},
       'embedBatch' => {
         'type': 'embedBatch',
         'success': true,
@@ -35,20 +36,75 @@ class EmbeddingWorker implements QvacTransport {
 }
 
 void main() {
-  testWidgets('the tabs: chat first, then voice, search and the device check', (tester) async {
+  testWidgets('the side menu: every feature has a screen; each asks for a connection first', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(const QvacExampleApp());
-    for (final label in ['Chat', 'Voice in', 'Voice out', 'Search', 'Device']) {
-      expect(find.text(label), findsOneWidget);
+    Finder item(String label) => find.widgetWithText(NavigationDrawerDestination, label);
+    for (final d in destinations) {
+      expect(item(d.label), findsOneWidget, reason: d.label);
     }
-    await tester.tap(find.text('Device'));
+    for (final group in ['Text', 'Voice', 'Vision', 'Runtime']) {
+      expect(find.text(group), findsOneWidget);
+    }
+    await tester.tap(item('Device'));
     await tester.pumpAndSettle();
     expect(find.text('This device'), findsOneWidget);
     expect(find.text(onDeviceStatus), findsOneWidget);
 
-    await tester.tap(find.text('Voice in'));
+    for (final label in ['Voice in', 'Images', 'Read text', 'Music', 'Status', 'Models']) {
+      await tester.tap(item(label));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Run on this device'),
+        findsOneWidget,
+        reason: '$label: no connection yet, the gate asks for one',
+      );
+      expect(find.text('Use this server'), findsOneWidget, reason: 'a server only as the user\'s own choice');
+    }
+  });
+
+  testWidgets('narrow screens: the menu opens from the app bar', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(const QvacExampleApp());
+    expect(find.byType(NavigationDrawer), findsNothing);
+    await tester.tap(find.byTooltip('Open navigation menu'));
     await tester.pumpAndSettle();
-    expect(find.text('Run on this device'), findsOneWidget, reason: 'no connection yet: the gate asks for one');
-    expect(find.text('Use this server'), findsOneWidget, reason: 'a server only as the user\'s own choice');
+    await tester.tap(find.widgetWithText(NavigationDrawerDestination, 'Translate'));
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(AppBar, 'Translate'), findsOneWidget);
+    expect(find.byType(NavigationDrawer), findsNothing, reason: 'the menu closes after a pick');
+  });
+
+  testWidgets('with a connection each feature screen shows its own view', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final connection = OnDeviceConnection(
+      QvacClient(EmbeddingWorker()),
+      support: const QvacSupport(level: QvacSupportLevel.measured, reason: 'test device'),
+      description: 'On this device: test worker',
+    );
+    await tester.pumpWidget(MaterialApp(home: HomePage(connection: connection)));
+    final screens = {
+      'Translate': QvacTranslateView,
+      'Music': QvacMusicView,
+      'Images': QvacImageView,
+      'Upscale': QvacUpscaleView,
+      'Read text': QvacOcrView,
+      'Classify': QvacClassifyView,
+      'Video': QvacVideoView,
+      'World': QvacWorldView,
+      'Models': QvacModelCatalogView,
+    };
+    for (final MapEntry(key: label, value: type) in screens.entries) {
+      await tester.tap(find.widgetWithText(NavigationDrawerDestination, label));
+      await tester.pumpAndSettle();
+      expect(find.byType(type), findsOneWidget, reason: label);
+    }
   });
 
   testWidgets('search: load, index, ask, and the closest document comes first', (tester) async {

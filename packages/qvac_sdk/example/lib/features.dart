@@ -6,7 +6,7 @@ import 'package:qvac_sdk/qvac_sdk.dart';
 
 import 'files_stub.dart' if (dart.library.io) 'files_io.dart';
 
-/// Holds the one QVAC connection the voice and search pages share.
+/// Holds the one QVAC connection the feature pages share.
 class ConnectionHolder extends ChangeNotifier {
   ConnectionHolder([this.connection]);
   QvacConnection? connection;
@@ -75,7 +75,10 @@ class _ConnectionGateState extends State<ConnectionGate> {
               title: Text(c.description),
               subtitle: Text(c.support.reason),
             ),
-            Expanded(child: widget.build(c)),
+            // A new connection gets new controllers.
+            Expanded(
+              child: KeyedSubtree(key: ObjectKey(c), child: widget.build(c)),
+            ),
           ],
         );
       }
@@ -120,42 +123,71 @@ class _ConnectionGateState extends State<ConnectionGate> {
   );
 }
 
-/// The model row every feature page starts with.
-class ModelRow extends StatelessWidget {
-  const ModelRow({super.key, required this.controller, required this.field, required this.onLoad});
-  final QvacFeatureController controller;
-  final TextEditingController field;
-  final VoidCallback onLoad;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = controller;
-    final label = c.connection.onDevice ? 'Model: a QvacModels name or a file' : 'Model alias on the server';
-    return Row(
-      children: [
-        Expanded(
-          child: TextField(
-            controller: field,
-            decoration: InputDecoration(labelText: label, isDense: true),
-          ),
-        ),
-        const SizedBox(width: 12),
-        FilledButton(
-          onPressed: c.busy ? null : onLoad,
-          child: Text(c.busy ? (c.progress == null ? 'Loading' : '${c.progress!.toStringAsFixed(0)}%') : 'Load'),
-        ),
-      ],
-    );
-  }
+/// A file's bytes: the system picker on macOS and iOS (any folder, even in a
+/// sandboxed app), a typed path on Windows and Linux, nothing on the web.
+QvacPickBytes? filePicker(BuildContext context, List<String> extensions) {
+  if (QvacFilePicker.isSupported) return () => QvacFilePicker.pickBytes(extensions: extensions);
+  if (!filesAvailable) return null;
+  return () async {
+    final path = await askPath(context, extensions);
+    return path == null ? null : readFileBytes(path);
+  };
 }
 
-Widget _status(BuildContext context, QvacFeatureController c) => Column(
-  crossAxisAlignment: CrossAxisAlignment.start,
-  children: [
-    if (c.modelSource != null) Text('Loaded: ${c.modelSource}', style: Theme.of(context).textTheme.bodySmall),
-    if (c.error != null) Text(c.error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-  ],
-);
+/// Asks for a file's path, on a page of its own. (Not `showDialog`: with
+/// Flutter 3.47.9 any `showDialog` in an app makes `flutter build macos
+/// --release` fail in the AOT snapshotter, measured 2026-12-09.)
+Future<String?> askPath(BuildContext context, List<String> extensions) =>
+    Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => _PathPage(extensions: extensions)));
+
+class _PathPage extends StatefulWidget {
+  const _PathPage({required this.extensions});
+  final List<String> extensions;
+
+  @override
+  State<_PathPage> createState() => _PathPageState();
+}
+
+class _PathPageState extends State<_PathPage> {
+  final field = TextEditingController();
+
+  @override
+  void dispose() {
+    field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Open a file')),
+    body: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          TextField(
+            controller: field,
+            autofocus: true,
+            decoration: InputDecoration(labelText: 'Path to a ${widget.extensions.join(', ')} file'),
+            onSubmitted: (p) => Navigator.of(context).pop(p.trim()),
+          ),
+          const SizedBox(height: 16),
+          Align(
+            alignment: Alignment.centerRight,
+            child: FilledButton(
+              onPressed: () => Navigator.of(context).pop(field.text.trim()),
+              child: const Text('Open'),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// Saves outputs to the app's temporary folder; off on the web.
+final QvacSaveBytes? saveOutput = filesAvailable
+    ? (name, bytes) async => 'Saved to ${await saveTempFile(name, bytes)}'
+    : null;
 
 /// The 16-bit samples of a WAV file: the bytes of its `data` chunk.
 Uint8List wavData(Uint8List wav) {
@@ -170,6 +202,31 @@ Uint8List wavData(Uint8List wav) {
   throw const FormatException('Not a WAV file: it has no data chunk');
 }
 
+/// A page that owns one controller for as long as it is shown.
+abstract class ControllerPage<C extends ChangeNotifier> extends StatefulWidget {
+  const ControllerPage({super.key, required this.connection});
+  final QvacConnection connection;
+
+  C create(QvacConnection connection);
+  Widget view(BuildContext context, C controller);
+
+  @override
+  State<ControllerPage<C>> createState() => _ControllerPageState<C>();
+}
+
+class _ControllerPageState<C extends ChangeNotifier> extends State<ControllerPage<C>> {
+  late final C controller = widget.create(widget.connection);
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.view(context, controller);
+}
+
 class VoiceInPage extends StatefulWidget {
   const VoiceInPage({super.key, required this.connection});
   final QvacConnection connection;
@@ -179,21 +236,22 @@ class VoiceInPage extends StatefulWidget {
 
 class _VoiceInPageState extends State<VoiceInPage> {
   late final voice = QvacVoiceInController(widget.connection);
-  late final model = TextEditingController(text: widget.connection.onDevice ? 'WHISPER_TINY' : 'whisper');
   final file = TextEditingController();
+  Uint8List? picked;
 
   @override
   void dispose() {
     voice.dispose();
-    model.dispose();
     file.dispose();
     super.dispose();
   }
 
+  Future<Uint8List> _wav() async => picked ?? await readFileBytes(file.text.trim());
+
   /// Plays a 16 kHz mono 16-bit WAV into the live path in 100 ms pieces, as
   /// a microphone would, with half a second of silence to close the sentence.
   Future<void> _streamFile() async {
-    final pcm = wavData(await readFileBytes(file.text.trim()));
+    final pcm = wavData(await _wav());
     Stream<List<int>> mic() async* {
       for (var i = 0; i < pcm.length; i += 3200) {
         yield pcm.sublist(i, i + 3200 > pcm.length ? pcm.length : i + 3200);
@@ -208,39 +266,57 @@ class _VoiceInPageState extends State<VoiceInPage> {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: voice,
-    builder: (context, _) => ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        ModelRow(controller: voice, field: model, onLoad: () => voice.loadModel(model.text.trim())),
-        _status(context, voice),
-        const SizedBox(height: 12),
-        TextField(
-          controller: file,
-          enabled: filesAvailable,
-          decoration: const InputDecoration(labelText: 'A 16 kHz mono 16-bit WAV file', isDense: true),
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            OutlinedButton(
-              onPressed: voice.ready && filesAvailable
-                  ? () async => voice.transcribeRecording(await readFileBytes(file.text.trim()))
-                  : null,
-              child: const Text('Transcribe the file'),
+    builder: (context, _) {
+      final hasAudio = picked != null || (filesAvailable && file.text.trim().isNotEmpty);
+      return ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          QvacModelLoader(
+            controller: voice,
+            initialSource: widget.connection.onDevice ? 'WHISPER_TINY' : 'whisper',
+            suggestions: widget.connection.onDevice ? const ['WHISPER_TINY'] : const [],
+          ),
+          const SizedBox(height: 12),
+          if (QvacFilePicker.isSupported)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final wav = await QvacFilePicker.pickBytes(extensions: const ['wav']);
+                  if (wav != null) setState(() => picked = wav);
+                },
+                icon: const Icon(Icons.folder_open_outlined),
+                label: Text(picked == null ? 'Choose a 16 kHz mono WAV file' : 'WAV file chosen'),
+              ),
+            )
+          else
+            TextField(
+              controller: file,
+              enabled: filesAvailable,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'A 16 kHz mono 16-bit WAV file', isDense: true),
             ),
-            OutlinedButton(
-              onPressed: voice.ready && !voice.listening && filesAvailable ? _streamFile : null,
-              child: const Text('Play it live, as a microphone'),
-            ),
-            if (voice.listening) FilledButton.tonal(onPressed: voice.stop, child: const Text('Stop')),
-            TextButton(onPressed: voice.clear, child: const Text('Clear')),
-          ],
-        ),
-        const SizedBox(height: 16),
-        SelectableText(voice.transcript.isEmpty ? 'The transcript appears here.' : voice.transcript.trim()),
-      ],
-    ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            children: [
+              OutlinedButton(
+                onPressed: voice.ready && hasAudio ? () async => voice.transcribeRecording(await _wav()) : null,
+                child: const Text('Transcribe the file'),
+              ),
+              OutlinedButton(
+                onPressed: voice.ready && !voice.listening && hasAudio ? _streamFile : null,
+                child: const Text('Play it live, as a microphone'),
+              ),
+              if (voice.listening) FilledButton.tonal(onPressed: voice.stop, child: const Text('Stop')),
+              TextButton(onPressed: voice.clear, child: const Text('Clear')),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SelectableText(voice.transcript.isEmpty ? 'The transcript appears here.' : voice.transcript.trim()),
+        ],
+      );
+    },
   );
 }
 
@@ -253,16 +329,11 @@ class VoiceOutPage extends StatefulWidget {
 
 class _VoiceOutPageState extends State<VoiceOutPage> {
   late final speaker = QvacVoiceOutController(widget.connection, voice: widget.connection.onDevice ? 'F1' : null);
-  late final model = TextEditingController(
-    text: widget.connection.onDevice ? 'TTS_MULTILINGUAL_SUPERTONIC3_Q4_0' : 'tts',
-  );
   final text = TextEditingController(text: 'Hello! This voice was made on this device by QVAC.');
-  String? saved;
 
   @override
   void dispose() {
     speaker.dispose();
-    model.dispose();
     text.dispose();
     super.dispose();
   }
@@ -275,15 +346,11 @@ class _VoiceOutPageState extends State<VoiceOutPage> {
       return ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          ModelRow(
+          QvacModelLoader(
             controller: speaker,
-            field: model,
-            onLoad: () => speaker.loadModel(
-              model.text.trim(),
-              modelConfig: widget.connection.onDevice ? {'ttsEngine': 'supertonic', 'language': 'en'} : null,
-            ),
+            initialSource: widget.connection.onDevice ? 'TTS_MULTILINGUAL_SUPERTONIC3_Q4_0' : 'tts',
+            modelConfig: widget.connection.onDevice ? {'ttsEngine': 'supertonic', 'language': 'en'} : null,
           ),
-          _status(context, speaker),
           const SizedBox(height: 12),
           TextField(
             controller: text,
@@ -302,18 +369,14 @@ class _VoiceOutPageState extends State<VoiceOutPage> {
                 label: Text(speaker.speaking ? '${speaker.secondsSoFar.toStringAsFixed(1)} s made' : 'Speak'),
               ),
               if (speaker.speaking) TextButton(onPressed: speaker.stop, child: const Text('Stop')),
-              if (s != null && filesAvailable)
+              if (s != null && saveOutput != null)
                 OutlinedButton(
-                  onPressed: () async {
-                    final path = await saveTempFile('qvac_speech.wav', speaker.wav!);
-                    setState(() => saved = path);
-                  },
+                  onPressed: () => saveAndTell(context, saveOutput!, 'qvac_speech.wav', speaker.wav!),
                   child: const Text('Save as WAV'),
                 ),
             ],
           ),
           if (s != null) Text('${s.seconds?.toStringAsFixed(2)} s of audio at ${s.sampleRate} Hz'),
-          if (saved != null) SelectableText('Saved to $saved'),
         ],
       );
     },
@@ -329,9 +392,6 @@ class SearchPage extends StatefulWidget {
 
 class _SearchPageState extends State<SearchPage> {
   late final search = QvacSearchController(widget.connection);
-  late final model = TextEditingController(
-    text: widget.connection.onDevice ? 'EMBEDDINGGEMMA_300M_Q4_0' : 'embeddings',
-  );
   final docs = TextEditingController(
     text:
         'Saturn moon Titan has lakes and rain made of liquid methane.\n'
@@ -344,7 +404,7 @@ class _SearchPageState extends State<SearchPage> {
   @override
   void dispose() {
     search.dispose();
-    for (final c in [model, docs, query]) {
+    for (final c in [docs, query]) {
       c.dispose();
     }
     super.dispose();
@@ -356,8 +416,10 @@ class _SearchPageState extends State<SearchPage> {
     builder: (context, _) => ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        ModelRow(controller: search, field: model, onLoad: () => search.loadModel(model.text.trim())),
-        _status(context, search),
+        QvacModelLoader(
+          controller: search,
+          initialSource: widget.connection.onDevice ? 'EMBEDDINGGEMMA_300M_Q4_0' : 'embeddings',
+        ),
         const SizedBox(height: 12),
         TextField(
           controller: docs,
@@ -394,6 +456,97 @@ class _SearchPageState extends State<SearchPage> {
   );
 }
 
+class TranslatePage extends ControllerPage<QvacTranslateController> {
+  const TranslatePage({super.key, required super.connection});
+  @override
+  QvacTranslateController create(QvacConnection c) => QvacTranslateController(c, from: 'en', to: 'es');
+  @override
+  Widget view(BuildContext context, QvacTranslateController c) => QvacTranslateView(controller: c);
+}
+
+class MusicPage extends ControllerPage<QvacMusicController> {
+  const MusicPage({super.key, required super.connection});
+  @override
+  QvacMusicController create(QvacConnection c) => QvacMusicController(c);
+  @override
+  Widget view(BuildContext context, QvacMusicController c) =>
+      QvacMusicView(controller: c, pickAudio: filePicker(context, const ['wav']), onSave: saveOutput);
+}
+
+class ImagePage extends ControllerPage<QvacImageController> {
+  const ImagePage({super.key, required super.connection});
+  @override
+  QvacImageController create(QvacConnection c) => QvacImageController(c);
+  @override
+  Widget view(BuildContext context, QvacImageController c) => QvacImageView(controller: c, onSave: saveOutput);
+}
+
+class UpscalePage extends ControllerPage<QvacUpscaleController> {
+  const UpscalePage({super.key, required super.connection});
+  @override
+  QvacUpscaleController create(QvacConnection c) => QvacUpscaleController(c);
+  @override
+  Widget view(BuildContext context, QvacUpscaleController c) => QvacUpscaleView(
+    controller: c,
+    pickImage: filePicker(context, QvacFilePicker.imageExtensions),
+    onSave: saveOutput,
+  );
+}
+
+class OcrPage extends ControllerPage<QvacOcrController> {
+  const OcrPage({super.key, required super.connection});
+  @override
+  QvacOcrController create(QvacConnection c) => QvacOcrController(c);
+  @override
+  Widget view(BuildContext context, QvacOcrController c) =>
+      QvacOcrView(controller: c, pickImage: filePicker(context, QvacFilePicker.imageExtensions));
+}
+
+class ClassifyPage extends ControllerPage<QvacClassifyController> {
+  const ClassifyPage({super.key, required super.connection});
+  @override
+  QvacClassifyController create(QvacConnection c) => QvacClassifyController(c);
+  @override
+  Widget view(BuildContext context, QvacClassifyController c) =>
+      QvacClassifyView(controller: c, pickImage: filePicker(context, QvacFilePicker.imageExtensions));
+}
+
+class VideoPage extends ControllerPage<QvacVideoController> {
+  const VideoPage({super.key, required super.connection});
+  @override
+  QvacVideoController create(QvacConnection c) => QvacVideoController(c);
+  @override
+  Widget view(BuildContext context, QvacVideoController c) =>
+      QvacVideoView(controller: c, pickImage: filePicker(context, QvacFilePicker.imageExtensions), onSave: saveOutput);
+}
+
+class WorldPage extends ControllerPage<QvacWorldController> {
+  const WorldPage({super.key, required super.connection});
+  @override
+  QvacWorldController create(QvacConnection c) => QvacWorldController(c);
+  @override
+  Widget view(BuildContext context, QvacWorldController c) =>
+      QvacWorldView(controller: c, pickImage: filePicker(context, QvacFilePicker.imageExtensions));
+}
+
+class ModelsPage extends ControllerPage<QvacModelsController> {
+  const ModelsPage({super.key, required super.connection});
+  @override
+  QvacModelsController create(QvacConnection c) => QvacModelsController(c);
+  @override
+  Widget view(BuildContext context, QvacModelsController c) => QvacModelCatalogView(controller: c);
+}
+
+class StatusPage extends ControllerPage<QvacRuntimeController> {
+  const StatusPage({super.key, required super.connection});
+
+  /// The worker pauses while the app is hidden.
+  @override
+  QvacRuntimeController create(QvacConnection c) => QvacRuntimeController(c, pauseInBackground: true);
+  @override
+  Widget view(BuildContext context, QvacRuntimeController c) => QvacRuntimeView(controller: c);
+}
+
 /// What QvacSupport says about this device.
 class DevicePage extends StatelessWidget {
   const DevicePage({super.key});
@@ -413,6 +566,14 @@ class DevicePage extends StatelessWidget {
             QvacSupportLevel.unsupported => 'QVAC cannot run on this device',
           }),
           subtitle: Text(support.reason),
+        ),
+        ListTile(
+          title: const Text('Opening files'),
+          subtitle: Text(
+            QvacFilePicker.isSupported
+                ? 'The system picker opens a model from any folder, and the app reopens it on the next launch.'
+                : 'Enter a file\'s path: the system picker is used on macOS and iOS.',
+          ),
         ),
       ],
     );

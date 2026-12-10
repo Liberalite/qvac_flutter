@@ -28,8 +28,8 @@ the owner approved on 2026-12-10, on an M5 Max (numbers in
 - New live tests: `packages/qvac/test/live_models_test.dart` (a worker per
   feature, with its wall time and peak memory),
   `packages/qvac_sdk/test/live_views_test.dart` (the screens against the
-  real worker) and `example/integration_test/live_screens_test.dart` (the
-  classify and upscale screens inside the sandboxed macOS app).
+  real worker) and a live part of `example/integration_test/on_device_test.dart`
+  (the classify and upscale screens inside the sandboxed macOS app).
 - Not checked: what the BCI model reads, since no recording of brain signals
   ships with QVAC (the calls ran on a made-up signal); video with Tether's
   documented 11.4 GB text encoder, which did not fit on the disk. With ABot

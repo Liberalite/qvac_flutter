@@ -4,31 +4,32 @@ The goal: one Dart API that runs QVAC on device on macOS, Windows, Linux, Androi
 
 Sizes are rough estimates for one engineer, not measurements. Each phase ends with a test that a reviewer can run.
 
-```mermaid
-flowchart LR
-  P0["Phase 0<br/>Dart wire client<br/>desktop worker host<br/>server client<br/>Flutter example<br/><b>done</b>"] --> P1["Phase 1<br/>Desktop production<br/><b>runs</b> on every desktop;<br/>signing, model CI left"]
-  P1 --> P2["Phase 2<br/>Android<br/><b>built</b>, waiting for a phone"]
-  P1 --> P3["Phase 3<br/>iOS<br/><b>built</b>, waiting for the iPhone"]
-  P2 --> P5["Phase 5<br/>pub.dev 1.0<br/>1 week"]
-  P3 --> P5
-  P4["Phase 4<br/>Web in-browser<br/>research"] -.-> P5
-```
+| Phase | What | Where it stands |
+|---|---|---|
+| 0 | Dart client, desktop worker host, server client, Flutter example | Done |
+| 1 | Desktop production: macOS, Windows, Linux | Runs on every desktop; Apple notarization and model tests in CI are left |
+| 2 | Android | Built; not yet run on a real phone |
+| 3 | iOS | Built and run on the Simulator; not yet on a real iPhone |
+| 4 | Web, inside the browser | Research only: QVAC has no browser engine |
+| 5 | 1.0 on pub.dev | Ready (0.1.0); publishing is the owner's call |
+
+Phases 2 and 3 build on phase 1; phase 5 waits for 2 and 3 to run on real phones.
 
 ## The one idea that makes mobile cheap
 
 On Android and iOS the worker runs inside the app through **Bare Kit**, which hands the host an IPC byte stream. If the native side of the plugin does nothing but **pipe those bytes to Dart**, the Dart `bare-rpc` and `bare-stow` code from phase 0 runs unchanged on every platform:
 
-```mermaid
-flowchart LR
-  subgraph dart["Dart (same code on every platform)"]
-    C["QvacClient"] --> R["RpcClient + stow framing"]
-  end
-  R -- "desktop: loopback socket" --> D["Bare process (bridge.mjs)"]
-  R -- "Android: byte pipe over a platform channel" --> A["Kotlin: Bare Kit worklet IPC"]
-  R -- "iOS: byte pipe over a platform channel" --> I["Swift: bare-kit-swift worklet IPC"]
-  D --> W["QVAC worker"]
-  A --> W
-  I --> W
+```text
+                Your app: the same Dart code on every platform
+                QvacClient  ->  RpcClient + bare-stow framing
+                     |                   |                   |
+            macOS / Windows / Linux    Android               iOS
+              loopback socket      platform channel    platform channel
+                     |                   |                   |
+              Bare process          Kotlin: Bare Kit    Swift: bare-kit-swift
+              (bridge.mjs)            worklet IPC          worklet IPC
+                     \                   |                   /
+                          QVAC worker: runs the model on the device
 ```
 
 The native code stays small: start the worklet, move bytes, stop it. Types, streaming, cancellation and errors live once, in Dart.

@@ -12,4 +12,5 @@ First release on pub.dev. Speaks QVAC SDK 0.26.0.
 - `QvacServerClient`: an OpenAI-compatible `qvac serve` server, web included, only when the app chooses one.
 - Tools: `install_runtime`, `bundle_runtime` (a self-contained runtime folder for macOS, Windows and Linux apps), `install_android_runtime`, `install_ios_runtime`.
 - Every error carries a plain-sentence `message` and a stable `code`.
+- `QvacLoad`: the fit check asks about a load as `loadModel` takes it (a model with its config, or a model made of several files); a load QVAC cannot check is untested, not refused. `audioGenSourceFromWav` turns a WAV file's bytes into the samples an AudioGen model takes. Measured on the real models (2026-12-10): every feature but stereo depth, reranking and compute sharing ran live.
 - Dependencies are version ranges (`^`), as pub.dev expects of a library.

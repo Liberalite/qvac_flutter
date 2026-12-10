@@ -1,5 +1,38 @@
 # Changelog
 
+## Unreleased: every feature run on its real model
+
+The features that had run only against a scripted worker ran on the models
+the owner approved on 2026-12-10, on an M5 Max (numbers in
+`docs/BENCHMARKS.md`, per method in `docs/COVERAGE.md`). What broke, fixed:
+
+- The fit check asked about each file on its own, with no config. QVAC
+  cannot check an upscaler without its upscale mode, nor a text encoder or a
+  VAE on its own, and refuses the four ACE-Step files one by one, so the
+  upscale, music, video and world screens stopped before loading, and the
+  refusal read "needs more memory than this device has free". `QvacLoad`
+  now describes one load as `loadModel` takes it; `assessModelFit` and
+  `QvacSupport.checkFit` take loads, and a load QVAC cannot check is
+  untested, not refused. The controllers and the examples check the load
+  they make.
+- `loadModel` left out `modelSrc` for a model named only in its config, and
+  the worker refused the ACE-Step load. It now sends `''`, as the JS SDK
+  does.
+- ACE-Step ran on the CPU unless asked: 26.0 s for a track that takes 2.8 s
+  with `useGpu`. The music controller and example ask for the GPU.
+- The music screen sent a picked WAV file's bytes, which QVAC refuses (as
+  bytes it takes 48 kHz stereo float samples), and the error told the user
+  to send 16 kHz mono audio. `audioGenSourceFromWav` converts a WAV;
+  `QvacMusicController.describeWav` uses it; the error names both kinds of
+  model.
+- New live tests: `packages/qvac/test/live_models_test.dart` (a worker per
+  feature, with its wall time and peak memory),
+  `packages/qvac_sdk/test/live_views_test.dart` (the screens against the
+  real worker) and `example/integration_test/live_screens_test.dart` (the
+  classify and upscale screens inside the sandboxed macOS app).
+- Not checked: what the BCI model reads, since no recording of brain signals
+  ships with QVAC (the calls ran on a made-up signal).
+
 ## Unreleased: Flutter for every feature, the file picker, the federated split
 
 The Flutter side catches up with `qvac`: every feature group the contract

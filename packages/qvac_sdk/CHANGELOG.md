@@ -12,3 +12,4 @@ First release on pub.dev. Speaks QVAC SDK 0.26.0 through package `qvac` 0.1.0.
 - `QvacFilePicker`: the system's picker on macOS (Open panel, security-scoped bookmarks) and iOS (Files picker), so a sandboxed app loads a model from anywhere the user picks and reopens it on the next launch.
 - Federated: the platform code is in `qvac_sdk_android`, `qvac_sdk_ios` and `qvac_sdk_desktop`, on `qvac_sdk_platform_interface`, all endorsed here, so apps depend on `qvac_sdk` alone.
 - Every error is a plain sentence with a stable `code`.
+- Measured on the real models (2026-12-10): the upscale, music, video and world screens check the load they make for fit; ACE-Step loads on the GPU; the music screen describes a picked WAV file (`QvacMusicController.describeWav`).

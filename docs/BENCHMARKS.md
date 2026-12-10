@@ -1,9 +1,9 @@
 # Benchmarks
 
-All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine, except the section on the runtime inside the app (2026-12-09). They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet: the Android and iOS sections have build and package numbers, and iOS a run on the simulator.
+All numbers were measured on 2026-12-08 between 19:30 and 21:20 (UTC+2) on one machine, except the section on the runtime inside the app (2026-12-09) and the one on the features that had no live test (2026-12-10). They show that the Dart route adds no measurable cost; they are not a hardware comparison. Phone numbers do not exist yet: the Android and iOS sections have build and package numbers, and iOS a run on the simulator.
 
 **Machine:** Apple M5 Max, 128 GB, macOS 26.7.3. **Software:** QVAC SDK 0.26.0, `@qvac/cli` 0.22.0, Bare 1.40.0, Dart 3.13.7, Flutter 3.47.9.
-**Models:** Qwen3 4B Instruct 2507 Q4_K_M (2.5 GB GGUF), Qwen3 30B-A3B Instruct 2507 Q4_K_M (18.6 GB GGUF).
+**Models:** Qwen3 4B Instruct 2507 Q4_K_M (2.5 GB GGUF), Qwen3 30B-A3B Instruct 2507 Q4_K_M (18.6 GB GGUF); for the 2026-12-10 section, the registry models it names.
 
 ## Dart talking to the worker directly
 
@@ -92,6 +92,28 @@ Built on the same Mac with Xcode 27.1 (Swift 6.4), Node.js 24.22.1 and npm. Team
 | The same with `llm`, chosen by `QVAC_IOS_WORKER` | 60.6 MB, 30 frameworks |
 | Signature and engine | `codesign --verify --deep --strict` passes; entitlements are only `application-identifier`, team and `get-task-allow` (no extended virtual addressing); Bare Kit links `/System/Library/Frameworks/JavaScriptCore.framework`; `MinimumOSVersion` 15.0 |
 | `flutter test integration_test` on the simulator (opted in) | the worker started in the app in 530 to 612 ms, answered a heartbeat through the Swift pipe, and exited with code 0 on close; without the opt-in the Swift side refused it (`UNSUPPORTED_DEVICE`) |
+
+## Every feature that had no live test (2026-12-10, 08:30 to 10:30, UTC+2)
+
+Same machine and software. The models the owner approved on 2026-12-10, downloaded from QVAC's registry at about 7 MB/s. `packages/qvac/test/live_models_test.dart` gives each feature a worker of its own: start and load is the time from starting the worker to the model being ready (cached files), call is the feature's own calls, and peak is the worker's peak physical footprint (`footprint`, which on Apple silicon counts GPU memory too).
+
+| Feature | Model | Start and load | Call | Worker peak | What came back |
+|---|---|---|---|---|---|
+| `classify` | `MOBILENETV3_3CLASS_V3_FP16`, 3.1 MB | 1.0 s | 0.2 s for 6 photos | 388 MB | Tether's six sample photos each in its own class (food, report, other), top class 53.9% to 97.5% |
+| `upscale` | `REALESRGAN_X4PLUS_ANIME_6B`, 17.9 MB | 0.8 s | 0.6 s | 336 MB | 200 x 100 PNG to 800 x 400, 556 ms on the GPU |
+| `decide` | `LAYA_MULTILINGUAL_322M_Q8_0`, 348.4 MB, on the CPU | 1.2 s | 0.1 s for 3 decisions | 804 MB | department billing (0.994), refund 0.987; a batch of two: technical, billing |
+| `bciTranscribe`, `bciTranscribeStream` | `BCI_WINDOWED`, 87.8 MB | 0.9 s | 0.2 s for 3 calls | 685 MB | the calls run on a made-up 40 s signal; no recording of brain signals ships with QVAC, so what the model reads was not checked |
+| `diffusion` | `SD_V2_1_1B_Q4_0`, 2,185.5 MB | 2.6 s | 6.2 s, 20 steps (3.76 steps/s) | 2,885 MB | 512 x 512 PNG |
+| `audioGen`, `audioUnderstand`, `audioEdit` | ACE-Step 1.5 Turbo, 4 files, 3,277 MB, `useGpu` | 2.8 s | 2.0 s, 1.5 s, 1.7 s | 2,066 MB | 9.20 s of 48 kHz stereo for 10 s asked; described as a melancholic piano piece, 103 bpm, G minor; a 4 s repaint |
+| `worldCreateScene`, `worldStep` | ABot World 0.5B, 4 files, 13,353.8 MB | 6.0 s | scene 3.3 s; 3 blocks 17.8 s | 9,601 MB | a 448 x 256 world from SD 2.1's picture; blocks of 9, 12 and 12 JPEG frames (the first 11.3 s, then 2.5 s each); the walked frames continue the picture |
+
+| Run | Result |
+|---|---|
+| ACE-Step, the same 10 s track, without `useGpu` (its default) | 26.0 s on the CPU (`gpuFallbackReason` 1, not requested), against 2.8 s with it |
+| SD 2.1 with and without `prediction: 'v'`, seed 42 | byte-identical pictures: the worker detects it |
+| The upscaler's first load on this Mac | 9.9 s (one run; then 0.8 s) |
+| The classify and upscale screens inside the sandboxed macOS example app (`live_screens`), models downloaded into its container | classify answered with 3 classes; 800 x 400 in 651 ms on the GPU; 70 s with the debug build |
+| The image, music, world, classify and upscale screens against the real worker (`live_views`) | each loads with its own button and shows its result; music: a track in 1.9 s on the GPU, saved as WAV, then described from that WAV; world: one block at the screen's default 832 x 480, 9 frames in 17.8 s |
 
 ## The server route
 

@@ -113,6 +113,7 @@ Same machine and software. The models the owner approved on 2026-12-10, download
 | SD 2.1 with and without `prediction: 'v'`, seed 42 | byte-identical pictures: the worker detects it |
 | The upscaler's first load on this Mac | 9.9 s (one run; then 0.8 s) |
 | The classify and upscale screens inside the sandboxed macOS example app (`live_screens`), models downloaded into its container | classify answered with 3 classes; 800 x 400 in 651 ms on the GPU; 70 s with the debug build |
+| Video (Wan 2.2 TI2V 5B) | not run: its 11.4 GB text encoder did not fit on the disk |
 | The image, music, world, classify and upscale screens against the real worker (`live_views`) | each loads with its own button and shows its result; music: a track in 1.9 s on the GPU, saved as WAV, then described from that WAV; world: one block at the screen's default 832 x 480, 9 frames in 17.8 s |
 
 ## The server route

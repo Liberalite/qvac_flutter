@@ -129,8 +129,8 @@ Why a 17-frame clip smears was not measured. Tether's example says Turbo was tra
 
 | Run | Result |
 |---|---|
-| Where the time goes | denoise 9 to 19 s; VAE decode 340 s for 17 frames and 856 to 933 s for 49, the GPU at 96 to 100% throughout (`ioreg`); why the decode is this slow was not measured |
-| The same 49-frame clip with VAE tiling off | decode 866.8 s against 856.1 s with it; byte-identical AVI; worker peak 17 GB (Q8 encoder) |
+| Where the time goes | denoise 9 to 19 s; VAE decode 340 s for 17 frames and 856 to 933 s for 49, the GPU at 96 to 100% in each of 4 samples taken during the decode (`ioreg`); why the decode is this slow was not measured |
+| The same 49-frame clip with VAE tiling off | decode 866.8 s against 856.1 s with it; byte-identical AVI; worker peak 17 GB read during the decode (Q8 encoder) |
 | Worker peak, by text encoder | 17 GB with the Q8 encoder, 26 GB with the FP16 one |
 | The video screen's call (`QvacVideoView`: 17 frames, 16 fps, no steps, guidance or size) | the worker chose 30 steps (its first progress tick; the run was then cancelled); Tether's recipe for this Turbo model is 4 steps with guidance 1 |
 | Downloading `UMT5_XXL_FP16` | 11,366,399,385 bytes in 1,589 s (about 7.2 MB/s) |

@@ -18,7 +18,8 @@
 //   ACE-Step 1.5 Turbo (3,277 MB, four files): audioGen, audioUnderstand,
 //     audioEdit
 //   ABot World 0.5B (13,353.8 MB, four files): worldCreateScene, worldStep
-//   Wan 2.2 TI2V 5B (16,340.5 MB, three files): video
+//   Wan 2.2 TI2V 5B (16,340.5 MB, three files): video; QVAC_LIVE_WAN_ENCODER=
+//     UMT5_XXL_ENC_Q8_0 swaps its 11.4 GB text encoder for ABot World's 6.0 GB one
 //
 // Inputs are Tether's own sample pictures, installed with the runtime
 // (@qvac/classification-ggml/test), and what earlier tests here made. What
@@ -367,10 +368,10 @@ void main() {
     test(
       'video: a short clip from a prompt (Wan 2.2 TI2V 5B)',
       () async {
-        final parts = {
-          't5XxlModelSrc': QvacModels.UMT5_XXL_FP16,
-          'vaeModelSrc': QvacModels.WAN_2_2_COMFYUI_REPACKAGED_VAE,
-        };
+        // Tether's set names UMT5_XXL_FP16 (11.4 GB); QVAC_LIVE_WAN_ENCODER may
+        // name the ABot set's UMT5_XXL_ENC_Q8_0 (6.0 GB) where disk is short.
+        final encoder = QvacModels.byName[Platform.environment['QVAC_LIVE_WAN_ENCODER'] ?? 'UMT5_XXL_FP16']!;
+        final parts = {'t5XxlModelSrc': encoder, 'vaeModelSrc': QvacModels.WAN_2_2_COMFYUI_REPACKAGED_VAE};
         if (!await _cachedOrAllowed([QvacModels.WAN2_2_TI2V_5B_Q5_K_S, ...parts.values])) return;
         await _measured('video', (client, timer) async {
           // As Tether's Wan 2.2 example loads it.
@@ -408,7 +409,7 @@ void main() {
           expect(ascii.decode(avi.sublist(0, 4)), 'RIFF');
           expect(ascii.decode(avi.sublist(8, 11)), 'AVI');
           expect(ticks, isNotEmpty);
-          return 'AVI ${avi.length} B, ${done.stats?.videoFrames} frames ${done.stats?.width} x ${done.stats?.height} '
+          return 'encoder ${encoder.name}; AVI ${avi.length} B, ${done.stats?.videoFrames} frames ${done.stats?.width} x ${done.stats?.height} '
               'at ${done.stats?.fps} fps, ${ticks.length} ticks, generation ${done.stats?.generationMs} ms';
         });
       },

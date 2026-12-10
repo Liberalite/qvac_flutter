@@ -106,6 +106,7 @@ Same machine and software. The models the owner approved on 2026-12-10, download
 | `diffusion` | `SD_V2_1_1B_Q4_0`, 2,185.5 MB | 2.6 s | 6.2 s, 20 steps (3.76 steps/s) | 2,885 MB | 512 x 512 PNG |
 | `audioGen`, `audioUnderstand`, `audioEdit` | ACE-Step 1.5 Turbo, 4 files, 3,277 MB, `useGpu` | 2.8 s | 2.0 s, 1.5 s, 1.7 s | 2,066 MB | 9.20 s of 48 kHz stereo for 10 s asked; described as a melancholic piano piece, 103 bpm, G minor; a 4 s repaint |
 | `worldCreateScene`, `worldStep` | ABot World 0.5B, 4 files, 13,353.8 MB | 6.0 s | scene 3.3 s; 3 blocks 17.8 s | 9,601 MB | a 448 x 256 world from SD 2.1's picture; blocks of 9, 12 and 12 JPEG frames (the first 11.3 s, then 2.5 s each); the walked frames continue the picture |
+| `video` | Wan 2.2 TI2V 5B with ABot World's Q8 text encoder (not the documented FP16 one), 11,010.1 MB, `offloadToCpu` and `vaeTiling` as Tether's example | 8.1 s | 316 s, 4 steps | 17 GB | a 17-frame 640 x 352 clip at 16 fps, AVI 820 KB; the frames are smeared, a cup on a table barely visible |
 
 | Run | Result |
 |---|---|
@@ -113,7 +114,7 @@ Same machine and software. The models the owner approved on 2026-12-10, download
 | SD 2.1 with and without `prediction: 'v'`, seed 42 | byte-identical pictures: the worker detects it |
 | The upscaler's first load on this Mac | 9.9 s (one run; then 0.8 s) |
 | The classify and upscale screens inside the sandboxed macOS example app (`live_screens`), models downloaded into its container | classify answered with 3 classes; 800 x 400 in 651 ms on the GPU; 70 s with the debug build |
-| Video (Wan 2.2 TI2V 5B) | not run: its 11.4 GB text encoder did not fit on the disk |
+| Video with Tether's documented Wan 2.2 set (`UMT5_XXL_FP16`, 11.4 GB) | not run: it did not fit on the disk |
 | The image, music, world, classify and upscale screens against the real worker (`live_views`) | each loads with its own button and shows its result; music: a track in 1.9 s on the GPU, saved as WAV, then described from that WAV; world: one block at the screen's default 832 x 480, 9 frames in 17.8 s |
 
 ## The server route

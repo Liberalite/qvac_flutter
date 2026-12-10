@@ -31,8 +31,10 @@ the owner approved on 2026-12-10, on an M5 Max (numbers in
   real worker) and `example/integration_test/live_screens_test.dart` (the
   classify and upscale screens inside the sandboxed macOS app).
 - Not checked: what the BCI model reads, since no recording of brain signals
-  ships with QVAC (the calls ran on a made-up signal); video, whose 11.4 GB
-  text encoder did not fit on the disk.
+  ships with QVAC (the calls ran on a made-up signal); video with Tether's
+  documented 11.4 GB text encoder, which did not fit on the disk. With ABot
+  World's 6 GB Q8 encoder instead, video made a 17-frame clip, with smeared
+  frames.
 
 ## Unreleased: Flutter for every feature, the file picker, the federated split
 

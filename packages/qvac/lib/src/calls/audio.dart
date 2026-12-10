@@ -294,6 +294,67 @@ mixin QvacAudioCalls {
   }
 }
 
+/// A WAV file's bytes as the `sourceAudio` or `referenceAudio` of an
+/// AudioGen call ([QvacAudioCalls.audioEdit], [QvacAudioCalls.audioUnderstand]).
+///
+/// As bytes, the worker takes only 48 kHz interleaved stereo 32-bit float
+/// samples in -1..1: a WAV file sent as it is fails (measured 2026-12-10,
+/// QVAC 0.26.0). This reads 16-, 24- or 32-bit PCM and 32-bit float WAV,
+/// mono or stereo, at any rate, and converts it: a mono file plays on both
+/// sides, another rate is resampled linearly. A file the worker can read
+/// itself is simpler as [QvacMedia.file]: the worker decodes WAV, MP3, M4A,
+/// OGG, FLAC and AAC.
+QvacMedia audioGenSourceFromWav(List<int> wav) {
+  const notWav = QvacException('This file is not a WAV file. Choose a .wav file.', code: 'INVALID_AUDIO_INPUT');
+  final bytes = wav is Uint8List ? wav : Uint8List.fromList(wav);
+  final d = ByteData.sublistView(bytes);
+  String tag(int at) => String.fromCharCodes(bytes, at, at + 4);
+  if (bytes.length < 12 || tag(0) != 'RIFF' || tag(8) != 'WAVE') throw notWav;
+  int? format, channels, rate, bits, dataAt, dataLength;
+  for (var at = 12; at + 8 <= bytes.length;) {
+    final id = tag(at), size = d.getUint32(at + 4, Endian.little), body = at + 8;
+    if (id == 'fmt ' && size >= 16 && body + 16 <= bytes.length) {
+      format = d.getUint16(body, Endian.little);
+      channels = d.getUint16(body + 2, Endian.little);
+      rate = d.getUint32(body + 4, Endian.little);
+      bits = d.getUint16(body + 14, Endian.little);
+      // WAVE_FORMAT_EXTENSIBLE: the real format leads its sub-format GUID.
+      if (format == 0xFFFE && size >= 26 && body + 26 <= bytes.length) format = d.getUint16(body + 24, Endian.little);
+    } else if (id == 'data') {
+      dataAt = body;
+      dataLength = size > bytes.length - body ? bytes.length - body : size;
+      break;
+    }
+    at = body + size + (size.isOdd ? 1 : 0);
+  }
+  if (format == null || channels == null || rate == null || bits == null || dataAt == null) throw notWav;
+  final double Function(int at)? sample = switch ((format, bits)) {
+    (1, 16) => (at) => d.getInt16(at, Endian.little) / 32768,
+    (1, 24) => (at) => (d.getUint16(at, Endian.little) | d.getInt8(at + 2) << 16) / 8388608,
+    (1, 32) => (at) => d.getInt32(at, Endian.little) / 2147483648,
+    (3, 32) => (at) => d.getFloat32(at, Endian.little),
+    _ => null,
+  };
+  if (sample == null || channels < 1 || rate < 1) {
+    throw const QvacException(
+      'This WAV file is stored in a way QVAC cannot read here. Save it as 16-bit PCM and try again.',
+      code: 'INVALID_AUDIO_INPUT',
+    );
+  }
+  final step = bits ~/ 8, frame = step * channels, frames = dataLength! ~/ frame;
+  double at(int i, int side) => sample(dataAt! + i * frame + (channels! > 1 ? side * step : 0)).clamp(-1.0, 1.0);
+  const outRate = 48000;
+  final outFrames = rate == outRate ? frames : frames * outRate ~/ rate;
+  final out = ByteData(outFrames * 8);
+  for (var i = 0; i < outFrames; i++) {
+    final pos = i * rate / outRate, i0 = pos.floor(), i1 = i0 + 1 < frames ? i0 + 1 : i0, t = pos - i0;
+    for (var side = 0; side < 2; side++) {
+      out.setFloat32((i * 2 + side) * 4, at(i0, side) * (1 - t) + at(i1, side) * t, Endian.little);
+    }
+  }
+  return QvacMedia.bytes(out.buffer.asUint8List());
+}
+
 // ------------------------------------------------------------------ types
 
 /// One update of [QvacAudioCalls.bciTranscribeStream].

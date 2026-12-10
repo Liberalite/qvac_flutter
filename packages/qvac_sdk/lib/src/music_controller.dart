@@ -10,7 +10,7 @@ import 'feature_controller.dart';
 /// offer this.
 ///
 /// [loadAceStep] loads ACE-Step 1.5 Turbo from the QVAC registry: four files,
-/// 3.3 GB, checked for fit together before anything is downloaded.
+/// 3.3 GB, checked for fit as one load before anything is downloaded.
 class QvacMusicController extends QvacFeatureController {
   QvacMusicController(super.connection);
 
@@ -44,10 +44,11 @@ class QvacMusicController extends QvacFeatureController {
   /// [audio] as a 16-bit WAV file, for any audio player.
   Uint8List? get wav => audio?.toWav();
 
-  /// Loads ACE-Step from the QVAC registry ([aceStep]).
+  /// Loads ACE-Step from the QVAC registry ([aceStep]), on the GPU where
+  /// there is one: measured 2026-12-10 on an M5 Max, a 9.2 s track took
+  /// 26.0 s on the CPU (ACE-Step's default) and 2.8 s with `useGpu`.
   Future<void> loadAceStep() => loadParts(
-    parts: aceStep.values.toList(),
-    modelConfig: {for (final MapEntry(:key, :value) in aceStep.entries) key: value.src},
+    modelConfig: {for (final MapEntry(:key, :value) in aceStep.entries) key: value.src, 'useGpu': true},
     label: 'ACE-Step 1.5 Turbo',
   );
 
@@ -66,18 +67,25 @@ class QvacMusicController extends QvacFeatureController {
         ),
       );
 
-  /// Changes [source] (a WAV file's bytes, or a [QvacMedia.file] the worker
-  /// can read) with [operations], in order: such as
-  /// [AudioEditOperation.repaint] for one stretch of time.
+  /// Changes [source] (a [QvacMedia.file] the worker can read, or
+  /// [audioGenSourceFromWav] of a WAV file's bytes) with [operations], in
+  /// order: such as [AudioEditOperation.repaint] for one stretch of time.
   Future<void> edit(QvacMedia source, List<AudioEditOperation> operations, {int? seed}) =>
       _audio((client, id) => client.audioEdit(modelId: id, sourceAudio: source, operations: operations, seed: seed));
 
-  /// Describes [source]: caption, tempo, key, time signature and language.
-  Future<void> describe(QvacMedia source) async {
+  /// Describes [source] (as for [edit]): caption, tempo, key, time signature
+  /// and language.
+  Future<void> describe(QvacMedia source) => _describe(() => source);
+
+  /// Describes a WAV file from its bytes, as a file picker hands them over.
+  /// A file that is not a WAV this can read fails in [error], in plain words.
+  Future<void> describeWav(List<int> wav) => _describe(() => audioGenSourceFromWav(wav));
+
+  Future<void> _describe(QvacMedia Function() source) async {
     description = null;
     stage = null;
     final done = await runCall(
-      (client, id) => client.audioUnderstand(modelId: id, sourceAudio: source),
+      (client, id) => client.audioUnderstand(modelId: id, sourceAudio: source()),
       onItem: (p) => stage = p,
     );
     stage = null;

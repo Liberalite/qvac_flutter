@@ -1258,6 +1258,49 @@ void main() {
     expect(t.sent.last, {'type': 'unloadModel', 'modelId': 'm9'});
   });
 
+  group('audioGenSourceFromWav', () {
+    Float32List floats(QvacMedia m) {
+      final b = (m as QvacBytes).bytes;
+      final d = ByteData.sublistView(b);
+      return Float32List.fromList([for (var i = 0; i < b.length; i += 4) d.getFloat32(i, Endian.little)]);
+    }
+
+    test('a 48 kHz stereo 16-bit WAV becomes the same samples as stereo floats', () {
+      final wav = wavBytes(Int16List.fromList([16384, -16384, 32767, -32768]), 48000, channels: 2);
+      expect(floats(audioGenSourceFromWav(wav)), [0.5, -0.5, 32767 / 32768, -1.0]);
+    });
+
+    test('a 24 kHz mono WAV plays on both sides at 48 kHz', () {
+      final wav = wavBytes(Int16List.fromList([0, 16384, 0]), 24000);
+      final f = floats(audioGenSourceFromWav(wav));
+      expect(f, hasLength(6 * 2));
+      expect([for (var i = 0; i < f.length; i += 2) f[i]], [0, 0.25, 0.5, 0.25, 0, 0]);
+      expect([for (var i = 1; i < f.length; i += 2) f[i]], [for (var i = 0; i < f.length; i += 2) f[i]]);
+    });
+
+    test('anything else is refused in a plain sentence', () {
+      expect(
+        () => audioGenSourceFromWav(utf8.encode('not a wav file at all')),
+        throwsA(isA<QvacException>().having((e) => e.message, 'message', contains('not a WAV file'))),
+      );
+      final eightBit = wavBytes(Int16List(4), 48000)..[34] = 8;
+      expect(
+        () => audioGenSourceFromWav(eightBit),
+        throwsA(isA<QvacException>().having((e) => e.message, 'message', contains('16-bit PCM'))),
+      );
+    });
+  });
+
+  test('a model named only in its config loads with an empty modelSrc, as the JS SDK sends it', () async {
+    // Measured 2026-12-10, QVAC 0.26.0: with no modelSrc at all the worker
+    // refuses the ACE-Step load as invalid.
+    final t = ScriptedTransport(reply: (p) => {'type': 'loadModel', 'success': true, 'modelId': 'music'});
+    await QvacClient(
+      t,
+    ).loadModel(modelType: QvacModelType.audiogenGgml, modelConfig: {'vaeModelSrc': QvacModels.AUDIOGEN_VAE_BF16.src});
+    expect(t.sent.single['modelSrc'], '');
+  });
+
   test('finetune getState needs the options of the run it asks about', () {
     expect(() => QvacClient(ScriptedTransport()).finetune(modelId: 'm1', operation: 'getState'), throwsArgumentError);
   });

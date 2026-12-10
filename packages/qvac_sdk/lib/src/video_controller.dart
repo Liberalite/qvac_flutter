@@ -42,8 +42,7 @@ class QvacVideoController extends QvacFeatureController {
 
   /// Loads Wan 2.2 from the QVAC registry ([wan] and [wanParts]).
   Future<void> loadWan() => loadParts(
-    parts: [wan, ...wanParts.values],
-    modelSrc: wan.src,
+    model: wan,
     modelConfig: {'mode': 'video', for (final MapEntry(:key, :value) in wanParts.entries) key: value.src},
     label: wan.name,
   );
@@ -126,8 +125,7 @@ class QvacWorldController extends QvacFeatureController {
 
   /// Loads ABot World from the QVAC registry ([abot] and [abotParts]).
   Future<void> loadAbotWorld() => loadParts(
-    parts: [abot, ...abotParts.values],
-    modelSrc: abot.src,
+    model: abot,
     modelConfig: {'mode': 'world', for (final MapEntry(:key, :value) in abotParts.entries) key: value.src},
     label: abot.name,
   );

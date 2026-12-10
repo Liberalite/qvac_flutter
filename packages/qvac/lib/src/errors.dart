@@ -118,7 +118,9 @@ const _plain = <String, String>{
   'MODEL_OPERATION_NOT_SUPPORTED': _wrongModel,
   'UNKNOWN_MODEL_TYPE': _wrongModel,
   'MODEL_FIT_REFUSED': _tooBig,
-  'MODEL_FIT_REJECTED': _tooBig,
+  'MODEL_FIT_REJECTED':
+      'QVAC could not check whether this model fits in memory. Loading it may still work; '
+      'to check it first, ask with the config it loads with.',
   'MODEL_DOES_NOT_FIT': _tooBig,
   'DOWNLOAD_FAILED': _downloadFailed,
   'REGISTRY_DOWNLOAD_FAILED': _downloadFailed,
@@ -136,7 +138,11 @@ const _plain = <String, String>{
       'Live speech needs a voice detector. Load the speech model together with a voice detector model.',
   'TRANSCRIPTION_FAILED':
       'The speech could not be turned into text. Check that the audio is 16 kHz mono, then try again.',
-  'INVALID_AUDIO_INPUT': 'The speech model cannot read this audio. Send 16 kHz mono audio and try again.',
+  // Shared by speech and music models (measured 2026-12-10: ACE-Step sends it
+  // for a WAV file's bytes), so the sentence names both.
+  'INVALID_AUDIO_INPUT':
+      'The model cannot read this audio in the form it was sent. Speech models take 16 kHz mono audio; '
+      'music models take an audio file, or 48 kHz stereo samples.',
   'INVALID_AUDIO_CHUNK_TYPE': 'The speech model cannot read this audio. Send 16 kHz mono audio and try again.',
   'TEXT_TO_SPEECH_FAILED': 'The text could not be turned into speech. Try again, or load the voice model again.',
   'TEXT_TO_SPEECH_STREAM_FAILED': 'The text could not be turned into speech. Try again, or load the voice model again.',

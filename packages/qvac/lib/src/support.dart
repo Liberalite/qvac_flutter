@@ -1,6 +1,7 @@
 import 'client.dart';
 import 'errors.dart';
 import 'model_catalog.dart';
+import 'models.dart' show ModelFit;
 
 /// The operating systems [QvacSupport] knows.
 enum QvacOs { macos, windows, linux, android, ios, web, other }
@@ -149,11 +150,30 @@ class QvacSupport {
     return platform;
   }
 
-  /// Asks the running worker whether [models] fit in this device's memory
-  /// together, before anything is downloaded or loaded.
-  static Future<QvacSupport> checkFit(QvacClient client, List<QvacModel> models) async {
-    final fit = await client.assessModelFit(models);
-    final names = models.map((m) => m.name).join(', ');
+  /// Asks the running worker whether [models] and [loads] fit in this
+  /// device's memory together, before anything is downloaded or loaded. A
+  /// model loaded with a config, or made of several files, goes in [loads]
+  /// (see [QvacLoad]). When the worker cannot check a load, the answer is
+  /// untested, not a refusal.
+  static Future<QvacSupport> checkFit(
+    QvacClient client,
+    List<QvacModel> models, {
+    List<QvacLoad> loads = const [],
+  }) async {
+    final names = [...models.map((m) => m.name), ...loads.map((l) => l.name)].join(', ');
+    final ModelFit fit;
+    try {
+      fit = await client.assessModelFit(models, loads: loads);
+    } on QvacException catch (e) {
+      // Measured 2026-12-10 (QVAC 0.26.0): the worker answers this for a
+      // load it cannot measure, such as an upscaler checked without its
+      // upscale mode.
+      if (e.code != 'MODEL_FIT_REJECTED') rethrow;
+      return QvacSupport(
+        level: QvacSupportLevel.untested,
+        reason: 'QVAC could not check whether $names fits in memory. Loading it may still work.',
+      );
+    }
     final why = [
       for (final m in fit.raw['models'] as List? ?? const [])
         if (m is Map && m['reason'] is String) m['reason'] as String,

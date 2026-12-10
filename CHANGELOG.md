@@ -33,8 +33,16 @@ the owner approved on 2026-12-10, on an M5 Max (numbers in
 - Video ran with Tether's documented Wan 2.2 set, 11.4 GB text encoder
   included: a 49-frame clip, not smeared. The first run's 17-frame clip came
   out smeared with either text encoder, so the live test now makes Tether's
-  49-frame smoke-test clip. The video screen still sends 17 frames and gets
-  the worker's default 30 steps, not Turbo's 4; it was not run live.
+  49-frame smoke-test clip.
+- The video screen sent 17 frames and got the worker's default 30 steps. It
+  now sends Tether's Turbo recipe (49 frames, 640 x 352, 4 steps, guidance 1,
+  flow shift 5), loads the model as Tether's example does, starts with that
+  example's prompt and tip, says before it starts that a clip takes 16 to 20
+  minutes, and names the long last stage. It no longer offers a start image:
+  this model set has no CLIP vision file for one. Run live in the sandboxed
+  macOS app: 49 frames in 823 s and 837 s. At this quick size most clips
+  still come out broken into blocks (4 of the 5 prompt and seed pairs
+  tried); Tether's trained size, 1280 x 704 and 121 frames, was not run.
 - Not checked: what the BCI model reads, since no recording of brain signals
   ships with QVAC (the calls ran on a made-up signal).
 

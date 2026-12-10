@@ -516,8 +516,7 @@ class VideoPage extends ControllerPage<QvacVideoController> {
   @override
   QvacVideoController create(QvacConnection c) => QvacVideoController(c);
   @override
-  Widget view(BuildContext context, QvacVideoController c) =>
-      QvacVideoView(controller: c, pickImage: filePicker(context, QvacFilePicker.imageExtensions), onSave: saveOutput);
+  Widget view(BuildContext context, QvacVideoController c) => QvacVideoView(controller: c, onSave: saveOutput);
 }
 
 class WorldPage extends ControllerPage<QvacWorldController> {

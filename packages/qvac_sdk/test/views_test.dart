@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -259,18 +260,10 @@ void main() {
     expect(savedName, 'qvac_music.wav');
   });
 
-  testWidgets('video: Wan loads from one button, the clip saves', (tester) async {
-    final worker = FakeWorker(
-      reply: baseReply,
-      frames: (_) => [
-        {'type': 'videoStream', 'data': base64Encode(utf8.encode('AVI'))},
-        {
-          'type': 'videoStream',
-          'done': true,
-          'stats': {'videoFrames': 17, 'width': 480, 'height': 832},
-        },
-      ],
-    );
+  testWidgets('video: Wan loads from one button, the wait is shown, the long last stage is named, the clip saves', (
+    tester,
+  ) async {
+    final worker = _HeldVideo();
     final c = QvacVideoController(onDevice(worker));
     Uint8List? saved;
     await _show(
@@ -285,9 +278,31 @@ void main() {
     );
     await tester.tap(find.textContaining('Load Wan 2.2 ('));
     await tester.pumpAndSettle();
+    expect(find.text(QvacVideoView.expectedTime), findsOneWidget);
+    expect(find.byType(SegmentedButton<int>), findsNothing, reason: '17 frames came out smeared');
+    expect(find.text(QvacVideoView.promptTip), findsOneWidget);
     await tester.tap(find.widgetWithText(FilledButton, 'Make video'));
+    await tester.pump();
+    await tester.pump();
+    final run = worker.sent.last;
+    expect([run['type'], run['videoFrames'], run['steps'], run['cfgScale']], ['videoStream', 49, 4, 1.0]);
+    expect(run['prompt'], QvacVideoView.tetherPrompt, reason: "Tether's own example prompt");
+    worker.video.add({'type': 'videoStream', 'step': 4, 'totalSteps': 4, 'elapsedMs': 19333});
+    await tester.pump();
+    expect(find.text('Step 4 of 4'), findsOneWidget);
+    // Measured: after its steps the worker reports the frames being made as 0 of 1.
+    worker.video.add({'type': 'videoStream', 'step': 0, 'totalSteps': 1, 'elapsedMs': 19334});
+    await tester.pump();
+    expect(find.text('Making the frames: the longest part'), findsOneWidget);
+    worker.video
+      ..add({'type': 'videoStream', 'data': base64Encode(utf8.encode('AVI'))})
+      ..add({
+        'type': 'videoStream',
+        'done': true,
+        'stats': {'videoFrames': 49, 'width': 640, 'height': 352},
+      });
     await tester.pumpAndSettle();
-    expect(find.text('17 frames, 480 x 832, 3 B'), findsOneWidget);
+    expect(find.text('49 frames, 640 x 352, 3 B'), findsOneWidget);
     await tester.tap(find.text('Save video'));
     await tester.pumpAndSettle();
     expect(utf8.decode(saved!), 'AVI');
@@ -445,4 +460,18 @@ void main() {
     expect(find.textContaining('Loaded'), findsOneWidget);
     expect(find.text('Unload'), findsOneWidget);
   });
+}
+
+/// A worker whose video stream the test feeds frame by frame, so the screen
+/// can be checked while a clip is still being made.
+class _HeldVideo extends FakeWorker {
+  _HeldVideo() : super(reply: baseReply);
+  final video = StreamController<Map<String, Object?>>();
+
+  @override
+  Stream<Map<String, Object?>> callStream(Map<String, Object?> p) {
+    if (p['type'] != 'videoStream') return super.callStream(p);
+    sent.add(p);
+    return video.stream;
+  }
 }

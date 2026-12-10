@@ -132,7 +132,13 @@ Why a 17-frame clip smears was not measured. Tether's example says Turbo was tra
 | Where the time goes | denoise 9 to 19 s; VAE decode 340 s for 17 frames and 856 to 933 s for 49, the GPU at 96 to 100% in each of 4 samples taken during the decode (`ioreg`); why the decode is this slow was not measured |
 | The same 49-frame clip with VAE tiling off | decode 866.8 s against 856.1 s with it; byte-identical AVI; worker peak 17 GB read during the decode (Q8 encoder) |
 | Worker peak, by text encoder | 17 GB with the Q8 encoder, 26 GB with the FP16 one |
-| The video screen's call (`QvacVideoView`: 17 frames, 16 fps, no steps, guidance or size) | the worker chose 30 steps (its first progress tick; the run was then cancelled); Tether's recipe for this Turbo model is 4 steps with guidance 1 |
+| The old video screen's call (`QvacVideoView`: 17 frames, 16 fps, no steps, guidance or size) | the worker chose 30 steps (its first progress tick; the run was then cancelled); Tether's recipe for this Turbo model is 4 steps with guidance 1. The screen now sends that recipe |
+| The new screen in the sandboxed macOS app, prompt "waves rolling onto a sandy beach at dawn", random seed | 49 frames, 640 x 352, in 823 s (VAE decode 811 s); the frames show a beach and waves but are broken by grid seams and see-through bars |
+| That prompt, seed 42, the passing test's load and call against the screen's (`device` and `threads`, the negative prompt, no per-call `vaeTiling`) | byte-identical AVIs, both broken into blocks (1,627 s and 1,550 s, the two run at once). The screen's settings change nothing; the prompt and the seed decide the result |
+| Tether's example prompt (the espresso cup), seed 42, with and without `offloadToCpu` and `vaeTiling` at load | byte-identical AVIs, both broken into blocks (1,716 s and 1,598 s, run at once): these options change nothing either |
+| The new screen in the sandboxed app with Tether's example prompt, random seed | 49 frames, 640 x 352, in 837 s (VAE decode 822 s); a cup is visible, covered in blotches |
+| The live test again ("A white porcelain cup on a wooden table…", seed 42), 17:53 to 18:07 | 830 s (VAE decode 816 s); the clip is the same as at 14:48: a cup you can recognise, with odd textures and patches |
+| In all, at Tether's quick size (640 x 352, 49 frames) | 4 of the 5 prompt and seed pairs tried came out broken into blocks; the fifth is rough. The same inputs give the same clip, byte for byte. Tether trains this model at 1280 x 704 and 121 frames, its example's own default; that size was not run (its VAE decode alone would take far longer, not measured) |
 | Downloading `UMT5_XXL_FP16` | 11,366,399,385 bytes in 1,589 s (about 7.2 MB/s) |
 
 ## The server route

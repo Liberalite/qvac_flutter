@@ -231,24 +231,36 @@ class _QvacMusicViewState extends State<QvacMusicView> {
 }
 
 /// A ready-made video screen for a [QvacVideoController]: load Wan 2.2, make
-/// a clip from a prompt (and a start image), save it.
+/// a 2-second clip from a prompt with Tether's Turbo recipe, save it.
 class QvacVideoView extends StatefulWidget {
-  const QvacVideoView({super.key, required this.controller, this.pickImage, this.onSave});
+  const QvacVideoView({super.key, required this.controller, this.onSave});
 
   final QvacVideoController controller;
-
-  /// Chooses a start image; null makes video from text only.
-  final QvacPickBytes? pickImage;
   final QvacSaveBytes? onSave;
+
+  /// The prompt the screen starts with: Tether's own Wan 2.2 example's.
+  static const tetherPrompt =
+      'A single white porcelain espresso cup on a dark walnut table beside a sunlit window, '
+      'delicate steam curling upward, slow circular camera move, warm morning light, '
+      'sharp ceramic texture, realistic continuous motion';
+
+  /// Tether's tip for this Turbo model. At the quick size this screen asks
+  /// for, most clips still come out broken into blocks, with this prompt too
+  /// (measured 2026-12-10, docs/BENCHMARKS.md).
+  static const promptTip =
+      'Works best when you name the camera move and the light, and describe continuous motion, not a pose.';
+
+  /// How long one clip took on the machine it was measured on (2026-12-10).
+  static const expectedTime =
+      'A clip takes 16 to 20 minutes on an Apple M5 Max, and longer on a smaller machine. '
+      'Keep the app open until it is done.';
 
   @override
   State<QvacVideoView> createState() => _QvacVideoViewState();
 }
 
 class _QvacVideoViewState extends State<QvacVideoView> {
-  final prompt = TextEditingController(text: 'waves rolling onto a sandy beach at dawn');
-  var frames = 17;
-  Uint8List? start;
+  final prompt = TextEditingController(text: QvacVideoView.tetherPrompt);
 
   @override
   void dispose() {
@@ -276,44 +288,38 @@ class _QvacVideoViewState extends State<QvacVideoView> {
             controller: prompt,
             minLines: 2,
             maxLines: 4,
-            decoration: const InputDecoration(labelText: 'Describe the clip'),
+            decoration: const InputDecoration(
+              labelText: 'Describe the clip',
+              helperText: QvacVideoView.promptTip,
+              helperMaxLines: 2,
+            ),
           ),
           const SizedBox(height: 8),
-          if (widget.pickImage != null)
-            QvacImageInput(
-              image: start,
-              pick: widget.pickImage,
-              label: 'Start from an image (optional)',
-              onPicked: (b) => setState(() => start = b),
-            ),
+          Text(QvacVideoView.expectedTime, style: Theme.of(context).textTheme.bodySmall),
           const SizedBox(height: 8),
-          Wrap(
-            spacing: 16,
-            runSpacing: 8,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              SegmentedButton<int>(
-                segments: const [
-                  ButtonSegment(value: 17, label: Text('17 frames')),
-                  ButtonSegment(value: 33, label: Text('33')),
-                  ButtonSegment(value: 49, label: Text('49')),
-                ],
-                selected: {frames},
-                onSelectionChanged: c.running ? null : (s) => setState(() => frames = s.first),
-              ),
-              QvacRunButton(
-                controller: c,
-                label: 'Make video',
-                icon: Icons.movie_outlined,
-                onRun: () => c.generate(prompt.text, frames: frames, fps: 16, initImage: start),
-              ),
-            ],
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: QvacRunButton(
+              controller: c,
+              label: 'Make video',
+              icon: Icons.movie_outlined,
+              onRun: () => c.generate(prompt.text),
+            ),
           ),
           if (c.running)
-            QvacProgressLine(
-              value: c.fraction,
-              label: step == null ? 'Starting' : 'Step ${step.step} of ${step.totalSteps}',
-            ),
+            // After its steps the worker reports one more stage, 0 of 1: the
+            // frames being made from them, the longest part of the run.
+            switch (step) {
+              null => const QvacProgressLine(value: null, label: 'Starting'),
+              VideoProgressTick(totalSteps: 1) => const QvacProgressLine(
+                value: null,
+                label: 'Making the frames: the longest part',
+              ),
+              VideoProgressTick(:final step, :final totalSteps) => QvacProgressLine(
+                value: c.fraction,
+                label: 'Step $step of $totalSteps',
+              ),
+            },
           if (video != null)
             Padding(
               padding: const EdgeInsets.only(top: 12),
@@ -321,7 +327,7 @@ class _QvacVideoViewState extends State<QvacVideoView> {
                 children: [
                   Expanded(
                     child: Text(
-                      '${c.stats?.videoFrames ?? frames} frames, ${c.stats?.width} x ${c.stats?.height}, '
+                      '${c.stats?.videoFrames} frames, ${c.stats?.width} x ${c.stats?.height}, '
                       '${formatBytes(video.length)}',
                     ),
                   ),

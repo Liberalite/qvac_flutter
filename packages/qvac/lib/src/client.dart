@@ -63,7 +63,9 @@ class QvacClient with QvacTextCalls, QvacAudioCalls, QvacVisionCalls, QvacRuntim
   }) async {
     final request = {
       'type': 'loadModel',
-      'modelSrc': ?modelSrc,
+      // Measured 2026-12-10: the worker refuses a load with no modelSrc; for a
+      // model named only in modelConfig (AudioGen) the JS SDK sends ''.
+      'modelSrc': modelSrc ?? '',
       'modelType': modelType,
       'requestId': newRequestId(),
       'modelName': ?modelName,

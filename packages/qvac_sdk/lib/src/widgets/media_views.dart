@@ -201,7 +201,7 @@ class _QvacMusicViewState extends State<QvacMusicView> {
                 onPressed: c.ready && !c.running
                     ? () async {
                         final wav = await widget.pickAudio!();
-                        if (wav != null) await c.describe(QvacMedia.bytes(wav));
+                        if (wav != null) await c.describeWav(wav);
                       }
                     : null,
                 icon: const Icon(Icons.hearing_outlined),

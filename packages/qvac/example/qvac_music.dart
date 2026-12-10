@@ -27,6 +27,8 @@ Future<void> main(List<String> args) async {
         'lmModelSrc': QvacModels.AUDIOGEN_ACESTEP_5HZ_LM_0_6B_Q8_0.src,
         'ditModelSrc': QvacModels.AUDIOGEN_ACESTEP_V15_TURBO_Q4_K_M.src,
         'vaeModelSrc': QvacModels.AUDIOGEN_VAE_BF16.src,
+        // ACE-Step runs on the CPU unless asked: about 9 times slower here.
+        'useGpu': true,
       },
       onProgress: (p) => stderr.write('\r${p.percentage.toStringAsFixed(0)}%'),
     );

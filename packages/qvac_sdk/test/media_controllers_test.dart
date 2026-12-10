@@ -332,8 +332,11 @@ void main() {
       expect(fit.containsKey('modelSrc'), isFalse);
       expect(fit['modelConfig'], worker.sent[1]['modelConfig']);
       final load = worker.sent[1];
-      expect(load.containsKey('modelSrc'), isFalse);
+      // Measured 2026-12-10: the worker refuses a load with no modelSrc; the
+      // JS SDK sends '' for a model named only in its config.
+      expect(load['modelSrc'], '');
       expect(load['modelType'], 'audiogen-ggml');
+      expect((load['modelConfig'] as Map)['useGpu'], isTrue);
       expect(
         (load['modelConfig'] as Map).keys,
         containsAll(['textEncModelSrc', 'lmModelSrc', 'ditModelSrc', 'vaeModelSrc']),
@@ -399,9 +402,17 @@ void main() {
       expect(c.stats?.metadata?.seed, 42);
       expect(String.fromCharCodes(c.wav!.sublist(0, 4)), 'RIFF');
 
-      await c.describe(QvacMedia.bytes(c.wav!));
+      // A WAV file's bytes go out as the 48 kHz stereo float samples the
+      // worker takes (measured 2026-12-10: it refuses the WAV file itself).
+      await c.describeWav(c.wav!);
+      final sent = worker.sent.last['sourceAudio']! as Map;
+      expect(sent['type'], 'base64');
+      expect(base64Decode(sent['value']! as String).length, 48000 * 2 * 4);
       expect(c.description?.caption, 'calm piano');
       expect(c.description?.bpm, 72);
+
+      await c.describeWav(utf8.encode('not audio'));
+      expect(c.error, 'This file is not a WAV file. Choose a .wav file.');
     });
   });
 

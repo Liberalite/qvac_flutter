@@ -96,3 +96,32 @@ class QvacModel {
   @override
   String toString() => 'QvacModel($name, ${(expectedSize / 1e6).toStringAsFixed(1)} MB, $engine)';
 }
+
+/// One load as `loadModel` takes it, for a fit check: the [model] (null when
+/// every file is named in [modelConfig], as for an AudioGen model) loaded as
+/// [modelType] with [modelConfig].
+///
+/// A model made of several files is checked this way, as one load: the
+/// worker cannot check a companion file (a text encoder, a VAE) on its own,
+/// and an upscaler or a world model only with the `mode` it loads in.
+class QvacLoad {
+  const QvacLoad({this.model, required this.modelType, this.modelConfig, String? label}) : _label = label;
+
+  /// A registry model loaded as its own engine with [modelConfig].
+  QvacLoad.of(QvacModel this.model, {this.modelConfig, String? label}) : modelType = model.engine, _label = label;
+
+  final QvacModel? model;
+  final String modelType;
+  final Map<String, Object?>? modelConfig;
+  final String? _label;
+
+  /// What a person calls this load: the label given, else the model's name.
+  String get name => _label ?? model?.name ?? modelType;
+
+  /// The load as `assessModelFit` takes it.
+  Map<String, Object?> toJson() => {
+    'modelSrc': ?model?.toDescriptor(),
+    'modelType': modelType,
+    'modelConfig': ?modelConfig,
+  };
+}

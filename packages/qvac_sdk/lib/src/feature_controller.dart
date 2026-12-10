@@ -66,7 +66,7 @@ abstract class QvacFeatureController extends ChangeNotifier {
         final config = modelConfig ?? defaultModelConfig;
         final registry = QvacModels.byName[source];
         if (registry != null) {
-          await _checkFit(client, [registry]);
+          await _checkFit(client, QvacLoad.of(registry, modelConfig: config));
           _replace(await client.loadRegistryModel(registry, modelConfig: config, onProgress: _onProgress), source);
         } else {
           _replace(await client.loadModel(modelSrc: source, modelType: modelType, modelConfig: config), source);
@@ -83,28 +83,24 @@ abstract class QvacFeatureController extends ChangeNotifier {
   });
 
   /// Loads a model made of several registry files, such as an AudioGen or
-  /// video model: [parts] are checked for fit together before anything is
-  /// downloaded, then the worker loads [modelSrc] (or nothing, when every
-  /// file is named in [modelConfig]) as [label].
+  /// video model: [model] (or nothing, when every file is named in
+  /// [modelConfig]) with its companions in [modelConfig], checked for fit as
+  /// that one load before anything is downloaded, then loaded as [label].
   @protected
-  Future<void> loadParts({
-    required List<QvacModel> parts,
-    String? modelSrc,
-    required Map<String, Object?> modelConfig,
-    required String label,
-  }) => run(() async {
-    final client = deviceClient();
-    await _checkFit(client, parts);
-    _replace(
-      await client.loadModel(
-        modelSrc: modelSrc,
-        modelType: modelType,
-        modelConfig: modelConfig,
-        onProgress: _onProgress,
-      ),
-      label,
-    );
-  });
+  Future<void> loadParts({QvacModel? model, required Map<String, Object?> modelConfig, required String label}) =>
+      run(() async {
+        final client = deviceClient();
+        await _checkFit(client, QvacLoad(model: model, modelType: modelType, modelConfig: modelConfig, label: label));
+        _replace(
+          await client.loadModel(
+            modelSrc: model?.src,
+            modelType: modelType,
+            modelConfig: modelConfig,
+            onProgress: _onProgress,
+          ),
+          label,
+        );
+      });
 
   /// Unloads the model this controller loaded, if any.
   Future<void> unloadModel() async {
@@ -139,8 +135,10 @@ abstract class QvacFeatureController extends ChangeNotifier {
   @protected
   String requireModel() => modelId ?? (throw const QvacException('Load a model for this first.', code: 'NO_MODEL'));
 
-  Future<void> _checkFit(QvacClient client, List<QvacModel> models) async {
-    final check = fit = await QvacSupport.checkFit(client, models);
+  /// Checks [load] as the worker will load it: a companion file, or an
+  /// upscaler without its mode, cannot be checked on its own.
+  Future<void> _checkFit(QvacClient client, QvacLoad load) async {
+    final check = fit = await QvacSupport.checkFit(client, const [], loads: [load]);
     if (check.level == QvacSupportLevel.unsupported) {
       throw QvacException(check.reason, code: 'MODEL_DOES_NOT_FIT');
     }

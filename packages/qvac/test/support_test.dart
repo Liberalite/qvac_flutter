@@ -291,5 +291,48 @@ void main() {
       t.reply = (_) => fit('unknown');
       expect((await QvacSupport.checkFit(client, [QvacModels.QWEN3_600M_INST_Q4])).level, QvacSupportLevel.untested);
     });
+
+    test('a load goes out as loadModel takes it: the model, its engine and its config', () async {
+      final t = ScriptedTransport(reply: (_) => fit('fits'));
+      final upscaler = QvacModels.REALESRGAN_X4PLUS_ANIME_6B;
+      const config = {'mode': 'upscale'};
+      final ok = await QvacSupport.checkFit(
+        QvacClient(t),
+        [QvacModels.WHISPER_TINY],
+        loads: [
+          QvacLoad.of(upscaler, modelConfig: config),
+          QvacLoad(
+            modelType: 'audiogen-ggml',
+            modelConfig: {'vaeModelSrc': QvacModels.AUDIOGEN_VAE_BF16.src},
+            label: 'ACE-Step',
+          ),
+        ],
+      );
+      final models = t.sent.single['models']! as List;
+      expect(models, hasLength(3));
+      expect((models[0] as Map)['modelType'], 'whispercpp-transcription');
+      expect(models[1], {'modelSrc': upscaler.toDescriptor(), 'modelType': 'sdcpp-generation', 'modelConfig': config});
+      expect((models[2] as Map).containsKey('modelSrc'), isFalse);
+      expect(ok.reason, contains('WHISPER_TINY, REALESRGAN_X4PLUS_ANIME_6B, ACE-Step fits'));
+    });
+
+    test('a load the worker cannot check is untested, not too big', () async {
+      // Measured 2026-12-10, QVAC 0.26.0: the upscaler checked without its
+      // upscale mode.
+      final t = ScriptedTransport(reply: (_) => throw QvacException.plain('MODEL_FIT_REJECTED'));
+      final s = await QvacSupport.checkFit(QvacClient(t), [QvacModels.REALESRGAN_X4PLUS_ANIME_6B]);
+      expect(s.level, QvacSupportLevel.untested);
+      expect(
+        s.reason,
+        'QVAC could not check whether REALESRGAN_X4PLUS_ANIME_6B fits in memory. Loading it may still work.',
+      );
+      expect(QvacException.plain('MODEL_FIT_REJECTED').message, isNot(contains('needs more memory')));
+
+      t.reply = (_) => throw QvacException.plain('REQUEST_VALIDATION_FAILED');
+      await expectLater(
+        QvacSupport.checkFit(QvacClient(t), [QvacModels.REALESRGAN_X4PLUS_ANIME_6B]),
+        throwsA(isA<QvacException>().having((e) => e.code, 'code', 'REQUEST_VALIDATION_FAILED')),
+      );
+    });
   });
 }

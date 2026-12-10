@@ -15,11 +15,12 @@ Future<QvacClient> startClient() async {
 }
 
 /// Loads [source]: a `QvacModels` name such as `WHISPER_TINY`, or a file.
-/// A registry model is checked with the worker's fit check first.
+/// A registry model is checked with the worker's fit check first, with the
+/// config it loads with.
 Future<String> loadFor(QvacClient client, String source, String engine, {Map<String, Object?>? config}) async {
   final registry = QvacModels.byName[source];
   if (registry == null) return client.loadModel(modelSrc: source, modelType: engine, modelConfig: config);
-  final fit = await QvacSupport.checkFit(client, [registry]);
+  final fit = await QvacSupport.checkFit(client, const [], loads: [QvacLoad.of(registry, modelConfig: config)]);
   if (fit.level == QvacSupportLevel.unsupported) throw QvacException(fit.reason, code: 'MODEL_DOES_NOT_FIT');
   final info = await client.getModelInfo(name: registry.name);
   if (!info.isCached) {

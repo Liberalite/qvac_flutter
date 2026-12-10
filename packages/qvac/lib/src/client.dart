@@ -96,14 +96,14 @@ class QvacClient with QvacTextCalls, QvacAudioCalls, QvacVisionCalls, QvacRuntim
     await transport.call({'type': 'unloadModel', 'modelId': modelId});
   }
 
-  /// Whether [models] fit in this machine's memory together, before anything
-  /// is downloaded or loaded.
-  Future<ModelFit> assessModelFit(List<QvacModel> models) async {
+  /// Whether [models] and [loads] fit in this machine's memory together,
+  /// before anything is downloaded or loaded. Each of [models] is checked as
+  /// its own engine with no config; a model loaded with a config, or made of
+  /// several files, goes in [loads] as it loads (see [QvacLoad]).
+  Future<ModelFit> assessModelFit(List<QvacModel> models, {List<QvacLoad> loads = const []}) async {
     final reply = await transport.call({
       'type': 'assessModelFit',
-      'models': [
-        for (final m in models) {'modelSrc': m.toDescriptor(), 'modelType': m.engine},
-      ],
+      'models': [for (final m in models) QvacLoad.of(m).toJson(), for (final l in loads) l.toJson()],
     });
     return ModelFit(reply);
   }

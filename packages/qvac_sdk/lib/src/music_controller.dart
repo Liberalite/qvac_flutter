@@ -46,7 +46,6 @@ class QvacMusicController extends QvacFeatureController {
 
   /// Loads ACE-Step from the QVAC registry ([aceStep]).
   Future<void> loadAceStep() => loadParts(
-    parts: aceStep.values.toList(),
     modelConfig: {for (final MapEntry(:key, :value) in aceStep.entries) key: value.src},
     label: 'ACE-Step 1.5 Turbo',
   );

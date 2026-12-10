@@ -186,6 +186,10 @@ void main() {
       final c = QvacUpscaleController(onDevice(worker), tileSize: 64);
       await c.loadModel('REALESRGAN_X4PLUS_ANIME_6B');
       expect(_types(worker), ['assessModelFit', 'loadModel']);
+      // The fit check carries the upscale mode too: measured 2026-12-10, the
+      // worker cannot check this upscaler without it.
+      final fit = (worker.sent.first['models'] as List).single as Map;
+      expect(fit['modelConfig'], worker.sent[1]['modelConfig']);
       expect(worker.sent[1]['modelConfig'], {
         'mode': 'upscale',
         'upscaler': {'tileSize': 64},
@@ -317,12 +321,16 @@ void main() {
   });
 
   group('music', () {
-    test('ACE-Step: the four files checked for fit together, then loaded by their config keys', () async {
+    test('ACE-Step: the four files checked for fit as one load, then loaded by their config keys', () async {
       final worker = FakeWorker(reply: baseReply);
       final c = QvacMusicController(onDevice(worker));
       await c.loadAceStep();
       expect(_types(worker), ['assessModelFit', 'loadModel']);
-      expect((worker.sent.first['models'] as List).length, 4);
+      // Measured 2026-12-10: the worker refuses the four files checked one by
+      // one; it checks them as the load that names them in its config.
+      final fit = (worker.sent.first['models'] as List).single as Map;
+      expect(fit.containsKey('modelSrc'), isFalse);
+      expect(fit['modelConfig'], worker.sent[1]['modelConfig']);
       final load = worker.sent[1];
       expect(load.containsKey('modelSrc'), isFalse);
       expect(load['modelType'], 'audiogen-ggml');
@@ -398,7 +406,7 @@ void main() {
   });
 
   group('video and worlds', () {
-    test('Wan 2.2: three files checked together, then the clip with its steps', () async {
+    test('Wan 2.2: three files checked as one load, then the clip with its steps', () async {
       final worker = FakeWorker(
         reply: baseReply,
         frames: (_) => [
@@ -413,7 +421,9 @@ void main() {
       );
       final c = QvacVideoController(onDevice(worker));
       await c.loadWan();
-      expect((worker.sent.first['models'] as List).length, 3);
+      final fit = (worker.sent.first['models'] as List).single as Map;
+      expect((fit['modelSrc'] as Map)['name'], 'WAN2_2_TI2V_5B_Q5_K_S');
+      expect(fit['modelConfig'], worker.sent[1]['modelConfig']);
       expect(worker.sent[1]['modelSrc'], QvacModels.WAN2_2_TI2V_5B_Q5_K_S.src);
       expect((worker.sent[1]['modelConfig'] as Map)['mode'], 'video');
       final fractions = <double?>[];
@@ -454,7 +464,9 @@ void main() {
       );
       final c = QvacWorldController(onDevice(worker));
       await c.loadAbotWorld();
-      expect((worker.sent.first['models'] as List).length, 4);
+      final fit = (worker.sent.first['models'] as List).single as Map;
+      expect((fit['modelSrc'] as Map)['name'], 'ABOT_WORLD_0_5B_Q8_0');
+      expect(fit['modelConfig'], worker.sent[1]['modelConfig']);
       expect((worker.sent[1]['modelConfig'] as Map)['mode'], 'world');
 
       await c.step({WalkKey.w});

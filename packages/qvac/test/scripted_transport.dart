@@ -3,12 +3,17 @@ import 'dart:async';
 import 'package:qvac/qvac.dart';
 
 /// Answers calls with [reply] and server streams with [frames] (null: a
-/// stream that stays quiet until cancelled). Records every payload.
+/// stream that stays quiet until cancelled). Duplex calls stay quiet and
+/// record what comes up, unless [duplex] scripts them. Records every payload.
 class ScriptedTransport implements QvacTransport {
-  ScriptedTransport({this.reply, this.frames});
+  ScriptedTransport({this.reply, this.frames, this.duplex});
 
   Map<String, Object?> Function(Map<String, Object?> payload)? reply;
   List<Map<String, Object?>>? Function(Map<String, Object?> payload)? frames;
+
+  /// A worker for duplex calls: gets the payload and what the client sends
+  /// up, returns the frames it answers with.
+  Stream<Map<String, Object?>> Function(Map<String, Object?> payload, Stream<List<int>> upstream)? duplex;
   final List<Map<String, Object?>> sent = [];
   final List<List<int>> upstream = [];
   var cancelled = 0;
@@ -41,6 +46,10 @@ class ScriptedTransport implements QvacTransport {
 
   @override
   Stream<Map<String, Object?>> callDuplex(Map<String, Object?> payload, Stream<List<int>> up) {
+    if (duplex case final script?) {
+      sent.add(payload);
+      return script(payload, up);
+    }
     late final StreamSubscription<List<int>> sub;
     final c = StreamController<Map<String, Object?>>(
       onListen: () => sub = up.listen(upstream.add),

@@ -151,7 +151,7 @@ On iOS Bare Kit runs on JavaScriptCore, so the app needs no extra entitlement an
 
 ## 5. The SDK layer and the Flutter layer
 
-`QvacClient`'s methods carry the JS SDK's names (`completion`, `embed`, `transcribe`, `textToSpeech`, `translate`, `ocr`, `diffusion`, `finetune`, `createVectorIndex`, the registry calls, `cancel`) and are built on the generated `QvacApi`. A long call returns a [`QvacRun`](../packages/qvac/lib/src/run.dart): the stream of what arrives (events, tokens, audio, blocks, progress) and a `result` future, the Dart shape of the JS handles' stream-plus-promises. One implementation folds every call's frames, so starting, buffering, cancelling and errors behave the same for all of them; it is built on a `StreamController`, so a cancel returns at once even while the worker sends nothing.
+`QvacClient` has a function for every one of the contract's 54 methods, named as in the JS SDK (`completion`, `batchCompletion`, `completionOrchestrate`, `transcribe`, `audioGen`, `worldStep`, `openSession`, ...; [COVERAGE.md](COVERAGE.md) has them all), built on the generated `QvacApi`. They live in mixins by area (`lib/src/calls/`: text, audio, vision, runtime); a `QvacSession` is a `QvacClient` over a transport that stamps the session's id on every request. A long call returns a [`QvacRun`](../packages/qvac/lib/src/run.dart): the stream of what arrives (events, tokens, audio, blocks, progress) and a `result` future, the Dart shape of the JS handles' stream-plus-promises. One implementation folds every call's frames, so starting, buffering, cancelling and errors behave the same for all of them; it is built on a `StreamController`, so a cancel returns at once even while the worker sends nothing.
 
 ```mermaid
 flowchart TB

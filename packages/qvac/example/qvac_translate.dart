@@ -1,6 +1,6 @@
 // Translation with an NMT model: `translate`.
 //
-//   dart run example/qvac_translate.dart "Good morning." [--model BERGAMOT_EN_ES] [--to es]
+//   dart run example/qvac_translate.dart "Good morning." [--model BERGAMOT_EN_ES --from en --to es]
 import 'dart:io';
 
 import 'package:qvac/io.dart';
@@ -10,7 +10,7 @@ import 'common.dart';
 Future<void> main(List<String> args) async {
   final text = positional(args).join(' ');
   if (text.isEmpty) {
-    stderr.writeln('usage: dart run example/qvac_translate.dart "<text>" [--model BERGAMOT_EN_ES] [--to es]');
+    stderr.writeln('usage: dart run example/qvac_translate.dart "<text>" [--model BERGAMOT_EN_ES --from en --to es]');
     exitCode = 64;
     return;
   }
@@ -18,12 +18,21 @@ Future<void> main(List<String> args) async {
   try {
     final model = option(args, '--model', 'BERGAMOT_EN_ES');
     final engine = QvacModels.byName[model]?.engine ?? 'nmtcpp-translation';
-    final id = await loadFor(client, model, engine);
+    final from = option(args, '--from', 'en'), to = option(args, '--to', 'es');
+    final llm = engine == ModelType.llm;
+    // An NMT model is one language pair, named when it loads; a chat model takes it per call.
+    final id = await loadFor(
+      client,
+      model,
+      engine,
+      config: llm ? null : {'engine': 'Bergamot', 'from': from, 'to': to},
+    );
     final run = client.translate(
       modelId: id,
-      modelType: engine == ModelType.llm ? 'llm' : 'nmt',
+      modelType: llm ? 'llm' : 'nmt',
       text: text,
-      to: option(args, '--to', 'es'),
+      from: llm ? from : null,
+      to: llm ? to : null,
     );
     await for (final token in run.tokenStream) {
       stdout.write(token);

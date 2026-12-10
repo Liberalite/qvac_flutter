@@ -3,35 +3,41 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'calls/audio.dart';
+import 'calls/common.dart';
+import 'calls/runtime.dart';
+import 'calls/text.dart';
+import 'calls/vision.dart';
 import 'errors.dart';
 import 'generated/api.g.dart';
 import 'model_catalog.dart';
 import 'models.dart';
 import 'results.dart';
 import 'run.dart';
+import 'session.dart';
 import 'transport.dart';
 import 'vector_index.dart';
 
 /// A typed client for the QVAC worker contract (SDK 0.26.0).
 ///
-/// Its methods carry the names of the JS SDK's functions (`@qvac/sdk`
-/// 0.26.0): `completion`, `embed`, `embedBatch`, `transcribe`,
-/// `transcribeStream`, `textToSpeech`, `textToSpeechStream`, `translate`,
-/// `ocr`, `diffusion`, `finetune`, `createVectorIndex`, `loadVectorIndex`,
-/// `loadModel`, `unloadModel`, `downloadAsset`, `getModelInfo`,
-/// `assessModelFit`, `modelRegistryList`, `modelRegistrySearch`,
-/// `modelRegistryGetModel`, `cancel` and `heartbeat`. Each returns typed
-/// results. Long calls return a [QvacRun]: the stream of what arrives, plus
-/// a `result` future, the way the JS handles pair a stream with promises.
+/// Every one of the contract's 54 methods has a function here named as in
+/// the JS SDK (`@qvac/sdk` 0.26.0), with typed results: text
+/// ([completion], [QvacTextCalls.batchCompletion], [QvacTextCalls.decide],
+/// [QvacTextCalls.rerank], ...), speech, vision, music, brain signals, the
+/// runtime, sessions ([openSession]) and the registry. Long calls return a
+/// [QvacRun]: the stream of what arrives, plus a `result` future, the way
+/// the JS handles pair a stream with promises. `docs/COVERAGE.md` maps each
+/// contract method to its function.
 ///
-/// [api] holds every one of the contract's 54 methods, typed by request and
-/// returning the worker's JSON.
-class QvacClient {
+/// [api] holds every method again, typed by request and returning the
+/// worker's JSON.
+class QvacClient with QvacTextCalls, QvacAudioCalls, QvacVisionCalls, QvacRuntimeCalls {
   QvacClient(this.transport);
 
   final QvacTransport transport;
 
   /// Typed calls for all 54 methods of the contract, generated from it.
+  @override
   late final QvacApi api = QvacApi(transport);
 
   /// Round-trips the worker; returns the number it echoes.
@@ -45,10 +51,11 @@ class QvacClient {
   /// Loads a model and returns the id later calls name it by.
   ///
   /// [modelSrc] is a local file path, an HTTP(S) URL, or a `registry://`
-  /// source. [modelType] is the canonical engine, such as
+  /// source; a model made of several files (an AudioGen model) passes them
+  /// in [modelConfig] instead. [modelType] is the canonical engine, such as
   /// [ModelType.llm] for a GGUF chat model.
   Future<String> loadModel({
-    required String modelSrc,
+    String? modelSrc,
     required String modelType,
     Map<String, Object?>? modelConfig,
     String? modelName,
@@ -56,7 +63,7 @@ class QvacClient {
   }) async {
     final request = {
       'type': 'loadModel',
-      'modelSrc': modelSrc,
+      'modelSrc': ?modelSrc,
       'modelType': modelType,
       'requestId': newRequestId(),
       'modelName': ?modelName,
@@ -246,9 +253,10 @@ class QvacClient {
 
   /// Translates [text] (streamed token by token) or each of [texts] (whole
   /// translations, no tokens) with a loaded model. [modelType] says which
-  /// kind of model [modelId] is: `nmt` (a Bergamot or other NMT model) or
-  /// `llm` (a chat model prompted to translate). Without [from] the worker
-  /// detects the source language.
+  /// kind of model [modelId] is: `nmt` (a Bergamot or other NMT model, one
+  /// fixed language pair, so no [from], [to] or [context]) or `llm` (a chat
+  /// model prompted to translate). Without [from] the worker detects the
+  /// source language.
   TranslateRun translate({
     required String modelId,
     required String modelType,
@@ -259,6 +267,9 @@ class QvacClient {
     String? context,
   }) {
     if ((text == null) == (texts == null)) throw ArgumentError('Pass exactly one of text or texts');
+    if ((modelType == 'nmt' || modelType == 'nmtcpp-translation') && (from ?? to ?? context) != null) {
+      throw ArgumentError('An NMT model translates one fixed language pair: pass from, to and context only with llm');
+    }
     final batch = texts != null;
     final requestId = newRequestId();
     final out = <String>[];
@@ -277,7 +288,7 @@ class QvacClient {
         requestId: requestId,
       ),
       read: (frame, emit) {
-        _throwIfError(frame, 'Translation', 'TRANSLATION_FAILED');
+        throwIfFrameError(frame, 'Translation', 'TRANSLATION_FAILED');
         if (frame['done'] == true) {
           stats = frame['stats'] as Map<String, Object?>?;
           return true;
@@ -320,7 +331,7 @@ class QvacClient {
         requestId: requestId,
       ),
       read: (frame, _) {
-        _throwIfError(frame, 'Transcription', 'TRANSCRIPTION_FAILED');
+        throwIfFrameError(frame, 'Transcription', 'TRANSCRIPTION_FAILED');
         if (frame['text'] case final String t) text.write(t);
         if (frame['segment'] case final Map<String, Object?> s) segments.add(TranscribeSegment(s));
         if (frame['done'] != true) return false;
@@ -347,7 +358,7 @@ class QvacClient {
       requestId: requestId,
       open: () => api.transcribeStream(modelId: modelId, prompt: prompt, requestId: requestId, upstream: audio),
       read: (frame, emit) {
-        _throwIfError(frame, 'Transcription', 'TRANSCRIPTION_FAILED');
+        throwIfFrameError(frame, 'Transcription', 'TRANSCRIPTION_FAILED');
         if (frame['done'] == true) return true;
         final text = frame['text'];
         if (text is String && text.trim().isNotEmpty) emit(text);
@@ -386,7 +397,7 @@ class QvacClient {
         'sentenceStream': ?sentenceStream,
       }),
       read: (frame, emit) {
-        _throwIfError(frame, 'Speech', 'TTS_FAILED');
+        throwIfFrameError(frame, 'Speech', 'TTS_FAILED');
         sampleRate ??= (frame['sampleRate'] as num?)?.toInt();
         if (frame['stats'] case final Map<String, Object?> s) stats = s;
         final samples = _speechSamples(frame);
@@ -501,7 +512,7 @@ class QvacClient {
         requestId: requestId,
       ),
       read: (frame, emit) {
-        _throwIfError(frame, 'OCR', 'OCR_FAILED');
+        throwIfFrameError(frame, 'OCR', 'OCR_FAILED');
         final found = frame['blocks'];
         if (found is List && found.isNotEmpty) {
           final batch = [for (final b in found) OcrTextBlock(b as Map<String, Object?>)];
@@ -560,7 +571,7 @@ class QvacClient {
         'batchCount': ?batchCount,
       }),
       read: (frame, emit) {
-        _throwIfError(frame, 'Image generation', 'DIFFUSION_FAILED');
+        throwIfFrameError(frame, 'Image generation', 'DIFFUSION_FAILED');
         final step = frame['step'], total = frame['totalSteps'], elapsed = frame['elapsedMs'];
         if (step is num && total is num && elapsed is num) {
           emit(DiffusionProgressTick(step: step.toInt(), totalSteps: total.toInt(), elapsedMs: elapsed.toDouble()));
@@ -579,9 +590,13 @@ class QvacClient {
   /// Finetunes (LoRA) a loaded model. Without [operation], or with `start`
   /// or `resume`, the run streams [FinetuneProgress] and its `result` is the
   /// final [FinetuneResult]. With `pause`, `cancel` or `getState` the run has
-  /// no progress and its `result` is the worker's answer.
+  /// no progress and its `result` is the worker's answer; `getState` takes the
+  /// [options] of the run it asks about, as the contract requires.
   FinetuneRun finetune({required String modelId, FinetuneOptions? options, String? operation}) {
     final requestId = newRequestId();
+    if (operation == 'getState' && options == null) {
+      throw ArgumentError('getState needs the options of the run it asks about');
+    }
     if (operation == 'pause' || operation == 'cancel' || operation == 'getState') {
       return FinetuneRun.done(
         requestId: requestId,
@@ -633,6 +648,15 @@ class QvacClient {
   /// A vector index snapshot written by `VectorIndex.write`.
   Future<VectorIndex> loadVectorIndex({required String path}) => VectorIndex.load(api, path: path);
 
+  // ------------------------------------------------------------- sessions
+
+  /// Opens a caller session on this worker (the JS `openSession`): a
+  /// [QvacSession] is a client whose calls run as that session, with their
+  /// own model leases, cancelled together by `session.close()`. [grant]
+  /// limits what it may do; [name] labels it in the worker's logs. Usable at
+  /// once: its calls wait for `session.opened`.
+  QvacSession openSession({String? name, List<String>? grant}) => QvacSession.open(transport, name: name, grant: grant);
+
   // ------------------------------------------------------------------ raw
 
   /// Any request-reply method of the contract, by its raw JSON payload.
@@ -642,12 +666,6 @@ class QvacClient {
   Stream<Map<String, Object?>> callStream(Map<String, Object?> payload) => transport.callStream(payload);
 
   Future<void> close() => transport.close();
-}
-
-/// Fails a run on a frame that reports an error in-band (`{"error": ...}`),
-/// in plain words; the worker's own error stays in `details`.
-void _throwIfError(Map<String, Object?> frame, String what, String code) {
-  if (frame['error'] != null) throw QvacException.plain(code, details: {...frame, 'operation': what});
 }
 
 /// The samples of a TTS frame: base64 little-endian int16 in `pcm`, or a

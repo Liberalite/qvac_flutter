@@ -19,8 +19,8 @@ environment:
 resolution: workspace
 
 dependencies:
-  crypto: 3.0.8
-  http: 1.6.0
+  crypto: ^3.0.8
+  http: ^1.6.0
 
 dev_dependencies:
   lints: 6.1.0

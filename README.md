@@ -15,7 +15,7 @@ Credit where it is due: [`qvac_flutter`](https://pub.dev/packages/qvac_flutter) 
 
 | Package | For | What it gives you |
 |---|---|---|
-| [`qvac`](packages/qvac) | any Dart program | the wire client for all 54 worker methods, the desktop worker host, the device check, the runtime tools |
+| [`qvac`](packages/qvac) | any Dart program | a typed function for each of the 54 worker methods ([coverage](docs/COVERAGE.md)), the wire client, the desktop worker host, the device check, the runtime tools |
 | [`qvac_sdk`](packages/qvac_sdk) | Flutter apps | `connectQvac` on macOS, Windows, Linux, Android and iOS, and controllers for chat, voice and search |
 | [`qvac_cli`](packages/qvac_cli) | the terminal | `qvac_cli setup`, `chat`, `transcribe`, `models`, `fit` and a tool-calling `bench` |
 | [`dartantic_qvac`](packages/dartantic_qvac) | dartantic_ai apps | `Agent('qvac:QWEN3_1_7B_INST_Q4')`: chat, tools, typed output and embeddings on device |
@@ -47,8 +47,8 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 | Bundled worker (`qvac bundle sdk`) start, warm | 263 ms |
 | Self-contained runtime folder (Bare, bridge, worker, 37 add-ons, no JavaScript files) | 211.9 MB, built in 2.0 s; warm start 260 ms |
 | macOS example with that folder inside the `.app`, signed | chats: 143 tok/s without the App Sandbox, 130 tok/s with it (one run each); its Bare runs in the app's sandbox |
-| Unit tests (2026-12-09) | 148 (`packages/qvac`) + 37 (`qvac_sdk`) + 4 (example) pass |
-| Live tests against the real worker (2026-12-09) | 11 pass; 6 more download registry models and are skipped without `QVAC_LIVE_DOWNLOAD=1` (of those, only live transcription has ever run, on 2026-12-08) |
+| Unit tests (2026-12-09) | 255 (`packages/qvac`) + 37 (`qvac_sdk`) + 4 (example) + 12 (`qvac_cli`) + 8 (`dartantic_qvac`) pass |
+| Live tests against the real worker (2026-12-09) | 45 of 45 pass with a local Qwen3 4B and the approved downloads (`QVAC_LIVE_DOWNLOAD=1`, 1.6 GB); the methods whose models were not approved are listed with their sizes in [docs/COVERAGE.md](docs/COVERAGE.md) |
 
 ## How it works
 
@@ -107,8 +107,8 @@ final fit = await client.assessModelFit([QvacModels.QWEN3_600M_INST_Q4]);
 final chatId = await client.loadRegistryModel(QvacModels.QWEN3_600M_INST_Q4,
     onProgress: (p) => print('${p.percentage.toStringAsFixed(0)}%'));
 
-// All 54 contract methods, typed and generated from the contract.
-final resources = await client.api.getSystemResources();
+// The raw layer: all 54 contract methods, typed by request, returning the worker's JSON.
+final raw = await client.api.getSystemResources();
 
 // Live speech-to-text: stream raw 16 kHz f32le audio in, text comes out.
 final whisperId = await client.loadRegistryModel(QvacModels.WHISPER_TINY,
@@ -136,11 +136,19 @@ final vectors = (await client.embedBatch(modelId: embedId, inputs: docs)).embedd
 final index = await client.createVectorIndex(dim: vectors.first.length);  // retrieval: 0.26.0 has no `rag` call
 await client.cancel(requestId: run.requestId);
 
+// Every other contract method too, named as in the JS SDK (docs/COVERAGE.md):
+final tokens = await client.calcTokens(modelId: chatId, history: [ChatMessage.user('Hi')]);
+final answer = await client.completionOrchestrate(modelId: chatId,       // the worker runs the tool loop
+    history: [ChatMessage.user('Weather in Tokyo?')], tools: [weatherToolSchema],
+    toolHandlers: {'get_weather': (args) => {'temperatureC': 21}}).result;
+final session = client.openSession(name: 'background-job');                  // own leases, closed together
+final device = await client.getSystemResources(sample: true);
+
 // Can this device run it? Measured, documented by QVAC, untested or unsupported, and why.
 final support = QvacSupport.check(detectQvacDevice());
 ```
 
-One runnable example per call is in [`packages/qvac/example`](packages/qvac/example): `qvac_chat`, `qvac_transcribe`, `qvac_speak`, `qvac_translate`, `qvac_ocr`, `qvac_search`, `qvac_diffusion`, `qvac_finetune`, `qvac_registry`, `qvac_support`.
+Runnable examples are in [`packages/qvac/example`](packages/qvac/example): `qvac_chat`, `qvac_transcribe`, `qvac_speak`, `qvac_translate`, `qvac_ocr`, `qvac_search`, `qvac_diffusion`, `qvac_finetune`, `qvac_registry`, `qvac_support`, `qvac_tools`, `qvac_runtime`, `qvac_decide_rerank`, `qvac_vision`, `qvac_video_world`, `qvac_music`, `qvac_bci`.
 
 ### A QVAC server, only by explicit choice
 
@@ -194,7 +202,9 @@ dart pub get
 (cd packages/dartantic_qvac && dart test -x live)       # an Agent round trip against a scripted worker
 # against the real worker (needs the runtime and a local GGUF):
 (cd packages/qvac && QVAC_LIVE_MODEL=/path/model.gguf dart test -t live)
-# add QVAC_LIVE_DOWNLOAD=1 to also download QWEN3_600M_INST_Q4 (382 MB), WHISPER_TINY (78 MB) and VAD_SILERO_5_1_2 (0.9 MB)
+# add QVAC_LIVE_DOWNLOAD=1 to also download the approved test models (1.6 GB): LLAMA_3_2_1B_INST_Q4_0,
+# QWEN3_600M_INST_Q4, WHISPER_TINY, VAD_SILERO_5_1_2, OCR_LATIN, BERGAMOT_EN_ES, EMBEDDINGGEMMA_300M_Q4_0,
+# TTS_MULTILINGUAL_SUPERTONIC3_Q4_0; QVAC_LIVE_OCR_IMAGE names an image with printed text
 ```
 
 ## Roadmap
@@ -203,7 +213,7 @@ dart pub get
 2. **Android (built, waiting for a phone):** Bare Kit runs Tether's own Android worker; Kotlin only pipes bytes, so the same Dart `bare-rpc` client runs on every platform. Left: the run on a phone.
 3. **iOS (built, waiting for the iPhone):** QVAC's iOS worker and add-ons, built with QVAC's own bundler into a Swift package, run on Bare Kit; Swift only pipes bytes. Left: the run on an iPhone.
 4. **Web:** a server the app chooses is the only route today; an in-browser WebGPU engine is a research question for the QVAC team.
-5. **Later:** QVAC's peer-to-peer offload (`startRpcServer` / `discoverRpcServers`) for phones that can run QVAC but are slow.
+5. **Later:** QVAC's peer-to-peer offload for phones that can run QVAC but are slow. The calls are there (`startRpcServer`, `discoverRpcServers`); serving needs a worker bundled with QVAC's RPC server provider, which `bundle_runtime` cannot add yet.
 
 Each phase has its steps, size estimate and exit test in [docs/ROADMAP.md](docs/ROADMAP.md). What was read to build this, with versions and commits, is in [docs/SCAN.md](docs/SCAN.md).
 

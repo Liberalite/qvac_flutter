@@ -2,6 +2,47 @@
 
 ## Unreleased
 
+Every method of QVAC's worker contract has an easy typed function (owner,
+2026-12-09: "100% complete, so the future is only maintenance and
+extension"). Before: 21 of 54.
+
+- `qvac` adds, with the JS SDK's names and typed results:
+  `batchCompletion`, `calcTokens`, `decide`, `rerank`, the worker's tool loop
+  `completionOrchestrate` (Dart functions answer the model's tool calls),
+  `audioGen`, `audioEdit`, `audioUnderstand`, `bciTranscribe`,
+  `bciTranscribeStream`, `classify`, `estimateDisparity`, `upscale`, `video`,
+  `worldCreateScene`, `worldStep`, `getLoadedModelInfo`,
+  `getRuntimeCapabilities`, `getSystemResources`, `loggingStream`, `state`,
+  `suspend`, `resume`, `deleteCache`, `cleanupStorage`, `startRpcServer`,
+  `stopRpcServer`, `discoverRpcServers`, `invokePlugin`,
+  `invokePluginStream`, and sessions (`openSession` returns a `QvacSession`, a
+  client whose calls run as the session; `close` ends it).
+- `docs/COVERAGE.md`: one row per contract method with its function, result,
+  unit test, live test (or why none, with the model and its size) and
+  example. `coverage_test.dart` fails when a contract method has no function
+  or no row.
+- Seven new examples: `qvac_tools`, `qvac_runtime`, `qvac_decide_rerank`,
+  `qvac_vision`, `qvac_video_world`, `qvac_music`, `qvac_bci`.
+- Fixed, found by the first live runs of the download tests: an NMT model
+  loads with its engine and language pair (`{'engine': 'Bergamot', 'from',
+  'to'}`) and takes no `from`, `to` or `context` per call (`translate` now
+  says so before sending); `finetune(operation: 'getState')` needs the run's
+  options; `FinetuneOptions.validation` is required, as in the contract
+  (`FinetuneValidation.none()` trains without one); `loadModel` takes no
+  `modelSrc` for models made of several files (AudioGen).
+- Measured: `batchCompletion` needs the model loaded with `parallel: 2` or
+  more; each prompt's batch answer equals its answer alone at temperature 0
+  (Qwen3 4B, Llama 3.2 1B). The default 0.26.0 worker has no RPC server
+  provider. A session may not call owner-only methods (`OWNER_ONLY`).
+- Plain sentences for the new error codes (sessions, the pause cycle,
+  storage, plugins, compute sharing, request checks).
+- The four published packages take caret version ranges for their
+  dependencies (owner decision, 2026-12-09); dev dependencies and the example
+  app keep exact pins.
+- Tests: `qvac` 255 unit tests (from 149); 45 live tests pass, including
+  every approved download test, which had not run before (OCR, Bergamot
+  translation, EmbeddingGemma, Supertonic speech, Qwen3 600M, Llama 3.2 1B).
+
 Version 0.1.0, ready for pub.dev, and two new packages (roadmap phase 5).
 Nothing is published: that is the owner's call.
 

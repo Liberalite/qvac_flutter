@@ -6,6 +6,10 @@
 /// host.
 library;
 
+export 'src/calls/audio.dart';
+export 'src/calls/runtime.dart';
+export 'src/calls/text.dart';
+export 'src/calls/vision.dart';
 export 'src/client.dart';
 export 'src/codec/compact_encoding.dart';
 export 'src/errors.dart';
@@ -20,6 +24,7 @@ export 'src/rpc/rpc_client.dart';
 export 'src/rpc/stow.dart';
 export 'src/run.dart';
 export 'src/server/server_client.dart';
+export 'src/session.dart';
 export 'src/support.dart';
 export 'src/transport.dart';
 export 'src/vector_index.dart';

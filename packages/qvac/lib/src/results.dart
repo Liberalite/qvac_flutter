@@ -330,12 +330,13 @@ class FinetuneValidation {
 }
 
 /// The main options of a finetune run (LoRA on a loaded LLM). Every other
-/// option of the contract goes in [extra].
+/// option of the contract goes in [extra]. [validation] is required, as in
+/// the contract: `FinetuneValidation.none()` trains without one.
 class FinetuneOptions {
   const FinetuneOptions({
     required this.trainDatasetDir,
     required this.outputParametersDir,
-    this.validation,
+    required this.validation,
     this.numberOfEpochs,
     this.learningRate,
     this.contextLength,
@@ -351,7 +352,7 @@ class FinetuneOptions {
 
   final String trainDatasetDir;
   final String outputParametersDir;
-  final FinetuneValidation? validation;
+  final FinetuneValidation validation;
   final int? numberOfEpochs;
   final double? learningRate;
   final int? contextLength;
@@ -368,7 +369,7 @@ class FinetuneOptions {
     ...extra,
     'trainDatasetDir': trainDatasetDir,
     'outputParametersDir': outputParametersDir,
-    'validation': ?validation?.toJson(),
+    'validation': validation.toJson(),
     'numberOfEpochs': ?numberOfEpochs,
     'learningRate': ?learningRate,
     'contextLength': ?contextLength,
@@ -442,8 +443,9 @@ class TextToSpeechRun extends QvacRun<SpeechChunk, Speech> {
   Future<int?> get sampleRate => result.then((s) => s.sampleRate);
 }
 
-/// [samples] (signed 16-bit mono) as a WAV file at [sampleRate].
-Uint8List wavBytes(Int16List samples, int sampleRate) {
+/// [samples] (signed 16-bit, interleaved when [channels] is above 1) as a
+/// WAV file at [sampleRate].
+Uint8List wavBytes(Int16List samples, int sampleRate, {int channels = 1}) {
   final data = samples.length * 2;
   final b = ByteData(44 + data);
   void tag(int at, String s) {
@@ -458,10 +460,10 @@ Uint8List wavBytes(Int16List samples, int sampleRate) {
   tag(12, 'fmt ');
   b.setUint32(16, 16, Endian.little);
   b.setUint16(20, 1, Endian.little); // PCM
-  b.setUint16(22, 1, Endian.little); // mono
+  b.setUint16(22, channels, Endian.little);
   b.setUint32(24, sampleRate, Endian.little);
-  b.setUint32(28, sampleRate * 2, Endian.little);
-  b.setUint16(32, 2, Endian.little);
+  b.setUint32(28, sampleRate * 2 * channels, Endian.little);
+  b.setUint16(32, 2 * channels, Endian.little);
   b.setUint16(34, 16, Endian.little);
   tag(36, 'data');
   b.setUint32(40, data, Endian.little);

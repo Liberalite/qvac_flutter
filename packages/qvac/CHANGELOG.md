@@ -4,10 +4,10 @@
 
 First release on pub.dev. Speaks QVAC SDK 0.26.0.
 
-- The `bare-rpc` and `bare-stow` wire formats in pure Dart, byte-checked against Holepunch's JavaScript libraries.
+- The `bare-rpc` wire format and `compact-encoding` in pure Dart, byte-checked against Holepunch's JavaScript libraries; the `bare-stow` host side is Tether's own `bare_stow_host` 0.1.0, whose framing names (`StowTag`, `encodeStowFrame`, ...) `package:qvac/io.dart` exports.
 - `QvacClient`: a typed function for every one of the worker's 54 methods, with the JS SDK's names and typed results: chat, batches, token counts, the worker's tool loop (`completionOrchestrate`), decisions, reranking, embeddings, transcription (whole files and live), text to speech, translation, OCR, image generation, classification, stereo depth, upscaling, video, walkable worlds, music (generate, edit, describe), brain-signal transcription, fine-tuning, the vector index, the model registry, sessions (`openSession`), the pause cycle, storage and caches, the worker's log, compute sharing (RPC servers) and plugin handlers. `docs/COVERAGE.md` maps each method to its function and tests; a test fails when the contract gains a method without one. Long calls return a run: a stream plus a `result`, cancellable at once.
 - Chat history carries tool calls and tool results (`ChatMessage.assistant(toolCalls:)`, `ChatMessage.tool`).
-- `QvacWorker` (desktop): starts the QVAC worker in Bare from Dart, over a loopback socket with a one-time token.
+- `QvacWorker` (desktop): starts the QVAC worker in Bare from Dart, over a loopback socket with a one-time token; `bare_stow_host`'s `Ipc` runs the worker's start, errors, exit and shutdown.
 - `QvacSupport`: whether this device runs QVAC on device, how sure that is, and why, in plain words; `assessModelFit` before any download.
 - `QvacServerClient`: an OpenAI-compatible `qvac serve` server, web included, only when the app chooses one.
 - Tools: `install_runtime`, `bundle_runtime` (a self-contained runtime folder for macOS, Windows and Linux apps), `install_android_runtime`, `install_ios_runtime`.

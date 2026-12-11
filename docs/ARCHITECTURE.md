@@ -9,8 +9,8 @@ Every QVAC client, whether JS/TS, Python or Kotlin, drives one **worker**: a Jav
 ```text
   Official clients                                         This repo
   JS/TS              Python               Kotlin              Dart
-  (Node, Bare,       (bare-sidecar +      (Bare Kit on        (bare-rpc and bare-stow
-   Expo)              bare-stow-host)      Android, JVM)       ported to Dart)
+  (Node, Bare,       (bare-sidecar +      (Bare Kit on        (bare-rpc ported to Dart,
+   Expo)              bare-stow-host)      Android, JVM)       Tether's bare_stow_host)
      |                   |                    |                   |
      +-------------------+---- bare-rpc over bare-stow -----------+
                                     |
@@ -45,10 +45,22 @@ The worker contract is language-neutral. `@qvac/sdk` ships an exporter that writ
 | compact-encoding (uint, int, bool, buffer, utf8) | [`codec/compact_encoding.dart`](../packages/qvac/lib/src/codec/compact_encoding.dart) | `compact-encoding` 3.7.1 |
 | bare-rpc frames (request, response, stream, cancel) | [`rpc/frames.dart`](../packages/qvac/lib/src/rpc/frames.dart) | `bare-rpc` 2.2.0 `lib/messages.js`, `bare-rpc-python` |
 | bare-rpc calling side (unary and response streams, cancel by destroy) | [`rpc/rpc_client.dart`](../packages/qvac/lib/src/rpc/rpc_client.dart) | `bare-rpc-python` `RPC.request`, `request_with_response_stream` |
-| bare-stow host framing (`configure`, `ready`, `error`, `exit`, `terminate`) | [`rpc/stow.dart`](../packages/qvac/lib/src/rpc/stow.dart) | `bare-stow-host-python` `protocol.py`, `bare-stow-protocol` |
+| bare-stow host side (`configure`, `ready`, `error`, `exit`, `terminate`, grace and kill) | Tether's [`bare_stow_host`](https://pub.dev/packages/bare_stow_host) 0.1.0, used as is; [`io/stow.dart`](../packages/qvac/lib/src/io/stow.dart) keeps this package's names for its framing | `bare-stow-host`, `bare-stow-protocol` |
 | Contract JSON over RPC (command 0, newline-delimited stream replies) | [`transport.dart`](../packages/qvac/lib/src/transport.dart) | `qvac_sdk/bare_rpc_transport.py` |
 
-Byte compatibility is tested, not assumed: [`tool/golden_vectors.mjs`](../tool/golden_vectors.mjs) encodes every frame type with Holepunch's JS libraries, and [`test/wire_test.dart`](../packages/qvac/test/wire_test.dart) checks the Dart encoder and decoder against those exact bytes.
+Byte compatibility is tested, not assumed: [`tool/golden_vectors.mjs`](../tool/golden_vectors.mjs) encodes every frame type with Holepunch's JS libraries, and [`test/wire_test.dart`](../packages/qvac/test/wire_test.dart) checks the Dart encoder and decoder against those exact bytes, and the bare-stow frames against the JS `bare-stow-protocol` bytes that `bare_stow_host`'s own tests quote.
+
+### Tether's Dart packages
+
+Tether publishes Dart packages for these layers on pub.dev (verified publisher `tether.io`, Apache-2.0, 2026-11-02 to 11-25). This repo uses each one where it does the same job; where it does not, the reason was measured on 2026-12-11 (M5 Max, Flutter 3.47.9):
+
+| Package | Used | Why |
+|---|---|---|
+| `compact_encoding` 0.0.0 | no | A name placeholder: its library has no code, and its GitHub repo holds only a README. Its README says the first release is 0.1.0. |
+| `bare_rpc` 0.0.0 | no | The same: a placeholder, a README-only repo, first release to be 0.1.0. |
+| `bare_stow_host` 0.1.0 | yes, by `QvacWorker` | Same bytes as our port (3 of 3 JS vectors, 2,000 of 2,000 randomly split streams decoded alike). Its `Ipc` now runs the desktop worker's whole bare-stow lifecycle. It imports `dart:io` and pub.dev lists no web support for it, so it sits behind `package:qvac/io.dart`, and `package:qvac/qvac.dart` stays web-safe. Its decoder took 454 to 490 ms for one 16 MB frame in 64 KB chunks, against 220 to 225 ms for ours (both copy the pending bytes on every chunk). |
+| `bare_kit` 0.1.0 | no | It runs the QVAC 0.26.0 worker bundle in-process on macOS: stow `ready` in 1.0 s, Qwen3 0.6B on the GPU at 78 tokens/s, exit code 0. It is a different host: a thread inside the app, where an uncaught worker error ends the app (its README says so), against this repo's separate Bare process. It carries Bare 1.38.0; the desktop runtime is Bare 1.40.0. |
+| `bare_kit_flutter` 0.1.0 | no | It needs Android API 29 and iOS 15.0, as this repo does, but cannot sit beside QVAC's own phone packaging. Android: Tether's `qvac-sdk-android` archive pulls `bare-kit-kotlin` 0.2.10, whose `libbare-kit.so` has the same path as `bare_kit`'s; an app with both builds, and its arm64 `libbare-kit.so` is `bare_kit`'s, with 0 of the 19 JNI functions the Kotlin host calls. iOS: `bare_kit`'s library embeds V8 (jitless), while QVAC's bundler pins `bare-kit-swift` 2.6.0 on JavaScriptCore (see 3d). Using it means leaving QVAC's own archive and bundler. |
 
 A session runs like this (Dart is `QvacWorker`; Bare is the bridge with the worker in it):
 
@@ -84,7 +96,7 @@ Security of that hop:
 
 - The host binds `127.0.0.1` only, on a random port, and accepts exactly one connection that opens with the 32-byte token (compared in constant time). Anything else is dropped, and the listener closes as soon as the worker is in.
 - The token travels in the child's environment, not its arguments, so other users cannot read it from a process list.
-- The worker lives and dies with the connection: `bare-stow-runtime` shuts down when the socket ends, and `close()` sends `terminate`, waits the grace period, then kills. Measured: the worker exited 2 s after the Flutter app was closed.
+- The worker lives and dies with the connection: `bare-stow-runtime` shuts down when the socket ends, and `close()` has `bare_stow_host`'s `Ipc` send `terminate`, wait the grace period, then kill. Measured: the worker exited 2 s after the Flutter app was closed.
 
 ## 3b. Duplex calls and the bundled worker
 
@@ -183,11 +195,11 @@ Every error's `message` is a plain sentence for people: what happened, then what
 | Where it fails | What the app gets |
 |---|---|
 | No runtime installed | `QvacWorkerException(RUNTIME_NOT_FOUND)`; `details['searched']` lists every folder |
-| Bare cannot start, exits early, or misses the deadline | `QvacWorkerException(WORKER_SPAWN_FAILED / WORKER_EXITED / WORKER_TIMEOUT)` with the worker's last 200 output lines |
+| Bare cannot start, errs, exits early, or misses the deadline | `QvacWorkerException(WORKER_SPAWN_FAILED / WORKER_ERROR / WORKER_EXITED / WORKER_KILLED / WORKER_TIMEOUT)` with the worker's last 200 output lines |
 | The worker reports an error envelope | `QvacException`: `code` is the contract name for the worker's number (`MODEL_LOAD_FAILED` for 52200), `message` its plain sentence, `details` the whole envelope with the worker's own message |
 | QVAC cannot run on this device, or the Android or iOS plugin refuses it (`UNSUPPORTED_DEVICE`) | `QvacNotSupportedException` (`UNSUPPORTED_PLATFORM`) carrying `QvacSupport` and its reason; nothing switches to a server |
 | A registry model does not fit (controllers) | the controller's `error` says so in plain words, with the worker's numbers; nothing is downloaded (`MODEL_DOES_NOT_FIT`) |
 | A run is cancelled | its `result` fails with `CANCELLED`; controllers do not show it as an error |
-| The connection drops mid-call | `RpcException(CHANNEL_CLOSED / WORKER_CRASHED)`, `message` plain and `detail` technical; every pending call fails at once |
+| The connection drops mid-call | `RpcException(CHANNEL_CLOSED / WORKER_CRASHED)`, `message` plain and `detail` technical; every pending call fails at once. On desktop a worker that dies gives `WORKER_CRASHED` with its exit code, since `Ipc` waits for the exit before ending the connection |
 | A QVAC server answers with an error, or cannot be reached | `QvacException` worded by HTTP status (401: the API key; 429: busy; 5xx: the server failed), or `SERVER_UNREACHABLE`; the server's own words in `details` |
 | A garbage or oversized frame | the session fails closed (`INVALID_MESSAGE`, `FRAME_TOO_LARGE`) |

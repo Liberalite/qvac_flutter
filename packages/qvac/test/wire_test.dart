@@ -1,11 +1,12 @@
 // Golden vectors for the wire format. Every hex string below was produced by
 // Holepunch's own JS libraries (compact-encoding 3.7.1, bare-rpc 2.2.0) with
-// tool/golden_vectors.mjs, so these tests prove byte compatibility with the
-// worker, not just round-tripping our own encoder.
+// tool/golden_vectors.mjs, or by bare-stow-protocol as quoted in Tether's
+// bare_stow_host 0.1.0 tests, so these tests prove byte compatibility with
+// the worker, not just round-tripping our own encoder.
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:qvac/qvac.dart';
+import 'package:qvac/io.dart';
 import 'package:test/test.dart';
 
 Uint8List hex(String s) =>
@@ -115,6 +116,15 @@ void main() {
   });
 
   group('bare-stow framing', () {
+    test('matches the JS bare-stow-protocol', () {
+      expect(
+        toHex(encodeStowControl('configure', {'grace': 5000})),
+        '22000000007b2274797065223a22636f6e666967757265222c226772616365223a353030307d',
+      );
+      expect(toHex(encodeStowControl('ready')), '11000000007b2274797065223a227265616479227d');
+      expect(toHex(encodeStowFrame(StowTag.user, utf8.encode('hello'))), '060000000168656c6c6f');
+    });
+
     test('control frame layout', () {
       final frame = encodeStowControl('configure', {'grace': 10000});
       final body = utf8.encode('{"type":"configure","grace":10000}');

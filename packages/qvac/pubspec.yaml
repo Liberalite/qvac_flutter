@@ -19,6 +19,7 @@ environment:
 resolution: workspace
 
 dependencies:
+  bare_stow_host: 0.1.0
   crypto: ^3.0.8
   http: ^1.6.0
 

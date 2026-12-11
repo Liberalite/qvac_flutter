@@ -21,7 +21,6 @@ export 'src/models.dart';
 export 'src/results.dart';
 export 'src/rpc/frames.dart';
 export 'src/rpc/rpc_client.dart';
-export 'src/rpc/stow.dart';
 export 'src/run.dart';
 export 'src/server/server_client.dart';
 export 'src/session.dart';

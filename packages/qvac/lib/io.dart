@@ -7,4 +7,5 @@ export 'src/io/device.dart';
 export 'src/io/install.dart';
 export 'src/io/runtime.dart';
 export 'src/io/server_process.dart';
+export 'src/io/stow.dart';
 export 'src/io/worker.dart';

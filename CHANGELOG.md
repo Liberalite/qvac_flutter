@@ -1,5 +1,36 @@
 # Changelog
 
+## Unreleased: Tether's own Dart packages
+
+Tether publishes Dart packages for the layers this repo had ported
+(`compact_encoding`, `bare_rpc`, `bare_stow_host`, `bare_kit`,
+`bare_kit_flutter`). Each was checked against this repo on 2026-12-11, and
+is used where it does the same job (measured reasons per package in
+`docs/ARCHITECTURE.md`, "Tether's Dart packages"):
+
+- `QvacWorker` runs bare-stow with Tether's `bare_stow_host` 0.1.0: its `Ipc`
+  sends `configure`, waits for `ready`, reports the worker's own error or
+  exit code, and sends `terminate`, then kills after the grace period. This
+  repo's own bare-stow code is gone. A worker that fails before it is ready
+  can now report `WORKER_KILLED` (killed by a signal). `Ipc` holds the
+  connection's end until the exit code is known, so a crash reads as one:
+  with the worker killed mid-reply (SIGKILL, Qwen3 0.6B), the pending call
+  failed with `WORKER_CRASHED` ("On-device AI stopped unexpectedly") and
+  `exitCode` was -9, where main gave `CHANNEL_CLOSED` ("The connection to
+  on-device AI is closed") and no exit code.
+- The bare-stow names (`StowTag`, `encodeStowFrame`, `encodeStowControl`,
+  `StowFrameDecoder`, `decodeStowControl`) are now Tether's framing and are
+  exported from `package:qvac/io.dart` only: `bare_stow_host` imports
+  `dart:io`, and `package:qvac/qvac.dart` stays web-safe.
+- `compact_encoding` and `bare_rpc` are name placeholders with no code yet,
+  so this repo keeps its ports. `bare_kit` ran the QVAC worker in-process on
+  macOS (Qwen3 0.6B at 78 tokens/s), but is a different host from this
+  repo's separate Bare process. `bare_kit_flutter` cannot share an app with
+  QVAC's own Android archive (both ship `libbare-kit.so`), and its iOS build
+  is V8 where QVAC's iOS bundler pins JavaScriptCore.
+- `test/wire_test.dart` also checks the bare-stow frames against the JS
+  `bare-stow-protocol` bytes.
+
 ## Unreleased: every feature run on its real model
 
 The features that had run only against a scripted worker ran on the models

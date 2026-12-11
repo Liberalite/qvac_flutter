@@ -41,6 +41,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "2.13.1"
+  bare_stow_host:
+    dependency: transitive
+    description:
+      name: bare_stow_host
+      sha256: f77ae43543af715e6b18497e9c95b6e86effca6c9d04f1906194a90552bd0dd5
+      url: "https://pub.dev"
+    source: hosted
+    version: "0.1.0"
   boolean_selector:
     dependency: transitive
     description:

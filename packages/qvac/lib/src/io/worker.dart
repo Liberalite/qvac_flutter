@@ -4,10 +4,11 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:bare_stow_host/bare_stow_host.dart';
+
 import '../errors.dart';
 import '../rpc/frames.dart';
 import '../rpc/rpc_client.dart';
-import '../rpc/stow.dart';
 import '../transport.dart';
 import 'runtime.dart';
 
@@ -20,13 +21,25 @@ import 'runtime.dart';
 /// loopback port this host listens on, proves itself with a one-time token,
 /// and runs the SDK's own worker shim over that socket. From there the bytes
 /// are the same as every other client's: `bare-stow` frames around a
-/// `bare-rpc` session carrying the contract's JSON.
+/// `bare-rpc` session carrying the contract's JSON. Tether's `bare_stow_host`
+/// runs the `bare-stow` side: `configure`, `ready`, the worker's errors and
+/// exit, and `terminate`.
 class QvacWorker implements QvacTransport {
-  QvacWorker._(this.runtime, this._process, this._socket, this._rpc, this._bridgeDir, this._output, this._grace);
+  QvacWorker._(
+    this.runtime,
+    this._process,
+    this._socket,
+    this._ipc,
+    this._rpc,
+    this._bridgeDir,
+    this._output,
+    this._grace,
+  );
 
   final QvacRuntime runtime;
   final Process _process;
   final Socket _socket;
+  final Ipc _ipc;
   final RpcClient _rpc;
   final Directory? _bridgeDir;
   final _OutputTail _output;
@@ -121,72 +134,76 @@ class QvacWorker implements QvacTransport {
       await server.close();
     }
 
-    // 2. bare-stow: configure, then wait for the worker's `ready`.
+    // 2. bare-stow, run by Tether's bare_stow_host: `Ipc` sends `configure`,
+    // waits for the worker's `ready`, and fails with the worker's own error
+    // or exit code when it goes away.
     final socket = accepted.socket;
     socket.setOption(SocketOption.tcpNoDelay, true);
-    final rpc = RpcClient((frame) => socket.add(encodeStowFrame(StowTag.user, frame)));
-    final ready = Completer<void>();
-    final decoder = StowFrameDecoder();
+    final incoming = StreamController<List<int>>();
+    accepted.subscription
+      ..onData(incoming.add)
+      ..onError(incoming.addError)
+      ..onDone(incoming.close);
+    if (accepted.leftover.isNotEmpty) incoming.add(accepted.leftover);
+    final ipc = Ipc(
+      incoming.stream,
+      socket,
+      kill: () => process.kill(ProcessSignal.sigkill),
+      timeout: left(),
+      grace: grace,
+    );
+    final rpc = RpcClient((frame) {
+      try {
+        ipc.add(frame);
+      } on WorkerException catch (e) {
+        throw RpcException(e.message, e.code);
+      }
+    });
     late final QvacWorker worker;
     var started = false;
 
-    void onFrames(List<int> chunk) {
-      for (final frame in decoder.add(chunk)) {
-        if (frame.tag == StowTag.user) {
-          rpc.receive(frame.payload);
-          continue;
-        }
-        final control = decodeStowControl(frame.payload);
-        switch (control?['type']) {
-          case 'ready':
-            if (!ready.isCompleted) ready.complete();
-          case 'error':
-            final message = control?['message'] ?? 'unknown error';
-            output.add('[worker error] $message');
-            if (!ready.isCompleted) {
-              ready.completeError(QvacWorkerException.plain('WORKER_ERROR', details: {'reason': '$message'}));
-            }
-          case 'exit':
-            output.add('[worker exit] ${control?['code']}');
-          default:
-            break;
-        }
-      }
-    }
-
-    accepted.subscription.onData(onFrames);
-    accepted.subscription.onDone(() {
-      rpc.close(const RpcException('Worker connection closed', 'CHANNEL_CLOSED'));
-      if (!ready.isCompleted) {
-        ready.completeError(
-          QvacWorkerException.plain('WORKER_CLOSED', details: const {'reason': 'closed before ready'}),
+    ipc.listen(
+      rpc.receive,
+      onError: (Object e) {
+        final failure = e is WorkerException ? e : null;
+        if (failure?.code == 'WORKER_ERROR') output.add('[worker error] ${failure!.message}');
+        final code = failure?.code ?? 'TRANSPORT_ERROR';
+        // Once running, a worker that errs or exits has crashed: pending calls
+        // say so, not that it stopped while starting.
+        rpc.close(
+          RpcException(failure?.message ?? '$e', started && code != 'TRANSPORT_ERROR' ? 'WORKER_CRASHED' : code),
         );
-      }
-      if (started) worker._onLost();
-    });
-    accepted.subscription.onError((Object e) => rpc.close(RpcException('Socket error: $e', 'TRANSPORT_ERROR')));
-    if (accepted.leftover.isNotEmpty) onFrames(accepted.leftover);
-    socket.add(encodeStowControl('configure', {'grace': grace.inMilliseconds}));
-    accepted.subscription.resume();
-
-    try {
-      await ready.future.timeout(left());
-    } on TimeoutException {
-      socket.destroy();
-      return fail('Worker did not signal ready within ${startTimeout.inSeconds}s', 'WORKER_TIMEOUT');
-    } on QvacWorkerException catch (e) {
-      socket.destroy();
-      return fail('${e.details['reason'] ?? e.message}', e.code ?? 'WORKER_ERROR');
-    }
-
-    worker = QvacWorker._(rt, process, socket, rpc, bridgeDir, output, grace);
-    started = true;
+      },
+      onDone: () {
+        rpc.close(const RpcException('Worker connection closed', 'CHANNEL_CLOSED'));
+        if (started) worker._onLost();
+      },
+    );
     unawaited(
       process.exitCode.then((code) {
+        // On macOS and Linux a negative code is the signal that killed it.
+        if (code < 0 && !Platform.isWindows) {
+          ipc.exited(null, signal: -code);
+        } else {
+          ipc.exited(code);
+        }
+        if (!started) return;
         worker._exitCode = code;
         worker._onLost();
       }),
     );
+    accepted.subscription.resume();
+
+    try {
+      await ipc.ready;
+    } on WorkerException catch (e) {
+      socket.destroy();
+      final timedOut = e.code == 'WORKER_TIMEOUT';
+      return fail(timedOut ? 'Worker did not signal ready within ${startTimeout.inSeconds}s' : e.message, e.code);
+    }
+
+    worker = QvacWorker._(rt, process, socket, ipc, rpc, bridgeDir, output, grace);
+    started = true;
 
     // 3. The SDK's runtime config, the first RPC every client sends.
     try {
@@ -238,15 +255,13 @@ class QvacWorker implements QvacTransport {
   Future<void> close() async {
     if (_closing) return;
     _closing = true;
-    try {
-      _socket.add(encodeStowControl('terminate'));
-      await _socket.flush();
-    } on Object {
-      // The worker may already be gone.
-    }
+    // `Ipc` sends `terminate`, and kills the worker if its connection is still
+    // open after the grace period.
+    final stopping = _ipc.terminate();
     _rpc.close(const RpcException('Client closed', 'CHANNEL_CLOSED'));
+    await stopping.timeout(_grace + const Duration(seconds: 2), onTimeout: () => null);
     final exited = await _process.exitCode.timeout(
-      _grace + const Duration(seconds: 2),
+      const Duration(seconds: 2),
       onTimeout: () {
         _process.kill(ProcessSignal.sigkill);
         return -1;

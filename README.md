@@ -53,7 +53,7 @@ Measured on 2026-12-08 on an Apple M5 Max (128 GB, macOS 26.7.3) with QVAC SDK 0
 
 ## How it works
 
-QVAC runs its models in a **worker** on the [Bare](https://bare.pears.com/) runtime. The official JS, Python and Kotlin clients reach the worker over `bare-rpc`, framed by `bare-stow`, carrying the contract's JSON. This package ports those three wire formats to Dart, byte for byte, and checks them against vectors encoded by Holepunch's own JS libraries.
+QVAC runs its models in a **worker** on the [Bare](https://bare.pears.com/) runtime. The official JS, Python and Kotlin clients reach the worker over `bare-rpc`, framed by `bare-stow`, carrying the contract's JSON. This package ports `bare-rpc` and `compact-encoding` to Dart, byte for byte, and checks them against vectors encoded by Holepunch's own JS libraries; the `bare-stow` side is Tether's own Dart package, [`bare_stow_host`](https://pub.dev/packages/bare_stow_host).
 
 ```text
   Your Flutter or Dart app
@@ -62,7 +62,7 @@ QVAC runs its models in a **worker** on the [Bare](https://bare.pears.com/) runt
             |
   QvacClient (54-method contract)            QvacServerClient (OpenAI API)
             |                                          |
-  bare-rpc + bare-stow (pure Dart)                     |
+  bare-rpc (Dart) + bare_stow_host (Tether)            |
   ----------|------------------------------------------|----------------
             | loopback socket, one-time token          | HTTPS
             |                                          |

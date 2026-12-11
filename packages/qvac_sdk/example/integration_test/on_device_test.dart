@@ -21,6 +21,10 @@
 // be in the app's model store (on macOS its container); it downloads nothing
 // and takes about 20 minutes on an M5 Max. The clip is saved to the app's
 // temporary folder, whose path it prints.
+//
+// With --dart-define=QVAC_SHOWCASE=1 the whole app runs every screen with
+// real models and saves a screenshot of each (showcase.dart says which
+// models and files it needs).
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
@@ -30,6 +34,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:qvac/io.dart' show QvacWorker;
 import 'package:qvac_sdk/qvac_sdk.dart';
+
+import 'showcase.dart';
 
 const _download = String.fromEnvironment('QVAC_LIVE_DOWNLOAD') == '1';
 const _video = String.fromEnvironment('QVAC_LIVE_VIDEO') == '1';
@@ -142,6 +148,8 @@ void main() {
     skip: !_video,
     timeout: const Timeout(Duration(minutes: 55)),
   );
+
+  showcaseTest();
 }
 
 /// A [width] x [height] PNG: a sky, a sun and a hill.

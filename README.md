@@ -11,6 +11,76 @@ Credit where it is due: [`qvac_flutter`](https://pub.dev/packages/qvac_flutter) 
 
 *The example app on an M5 Max: Qwen3 4B running in the QVAC worker on this Mac, driven from Flutter. 72 tokens at 140 tok/s, first token in 39 ms, as reported by the worker. The local file path is blurred.*
 
+## Every screen of the example app
+
+Each picture is the macOS example app showing a result the QVAC worker made on an Apple M5 Max (128 GB), on 2026-12-11. A test drove the app the way a person would (pick the screen, Run on this device, Load, press the screen's button) and saved the screen: `--dart-define=QVAC_SHOWCASE=1` in [`integration_test/showcase.dart`](packages/qvac_sdk/example/integration_test/showcase.dart). Times are from that run, with the model already on disk; the chat speed and first token are the worker's own figures. Click a picture for the full size.
+
+| Screen | What it did | Model | Time |
+|---|---|---|---|
+| [<img src="docs/images/screen-chat.png" width="280" alt="Chat screen: Qwen3 4B answers in three sentences">](docs/images/screen-chat.png) | **Chat.** Answered "Why run AI on the user's own device?" in three sentences. | Qwen3 4B Instruct 2507 Q4_K_M, a 2.5 GB file | 55 tokens at 146 tok/s, first token 38 ms |
+| [<img src="docs/images/screen-translate.png" width="280" alt="Translate screen: English to Spanish">](docs/images/screen-translate.png) | **Translate.** "Running AI on the device keeps your words on it." into Spanish. | `BERGAMOT_EN_ES`, 31.6 MB | 0.2 s |
+| [<img src="docs/images/screen-search.png" width="280" alt="Search screen: the Titan sentence ranks first">](docs/images/screen-search.png) | **Search.** Indexed 4 sentences, then "Which moon has methane lakes?" ranked the Titan sentence first (score 0.703). | `EMBEDDINGGEMMA_300M_Q4_0`, 280.5 MB | 0.3 s for both |
+| [<img src="docs/images/screen-voice-in.png" width="280" alt="Voice in screen: the transcript">](docs/images/screen-voice-in.png) | **Voice in.** Heard the Voice out screen's speech, word for word: "Hello, this voice was made on this device by QVAC." | `WHISPER_TINY`, 77.7 MB, with Silero VAD | 0.1 s |
+| [<img src="docs/images/screen-voice-out.png" width="280" alt="Voice out screen: 4.41 s of speech">](docs/images/screen-voice-out.png) | **Voice out.** Spoke one sentence: 4.41 s of audio at 44.1 kHz, voice F1. | `TTS_MULTILINGUAL_SUPERTONIC3_Q4_0`, 84.7 MB | 0.3 s |
+| [<img src="docs/images/screen-music.png" width="280" alt="Music screen: a track and its description">](docs/images/screen-music.png) | **Music.** Made 9.8 s of 48 kHz music, then described that track (143 bpm, G minor). The description says synth, not the piano asked for. | ACE-Step 1.5 Turbo, 4 files, 3.3 GB | made in 3.3 s, described in 4.0 s |
+| [<img src="docs/images/screen-images.png" width="280" alt="Images screen: a lighthouse at sunset">](docs/images/screen-images.png) | **Images.** "A lighthouse on a cliff at sunset, oil painting", 512 x 512, 20 steps. | `SD_V2_1_1B_Q4_0`, 2.2 GB | 9.8 s |
+| [<img src="docs/images/screen-upscale.png" width="280" alt="Upscale screen: the lighthouse at 2048 px">](docs/images/screen-upscale.png) | **Upscale.** Enlarged the Images picture 4 times, to 2048 x 2048, on the GPU. | `REALESRGAN_X4PLUS_ANIME_6B`, 17.9 MB | 12.7 s |
+| [<img src="docs/images/screen-read-text.png" width="280" alt="Read text screen: four blocks of text">](docs/images/screen-read-text.png) | **Read text.** Read a card of three printed lines the test drew, as 4 blocks (the last line split in two), each with its confidence. | `OCR_LATIN` | 3.5 s |
+| [<img src="docs/images/screen-classify.png" width="280" alt="Classify screen: food 70.8%">](docs/images/screen-classify.png) | **Classify.** QVAC's own test photo of a meal: food 70.8%, other 22.4%, report 6.8%. | `MOBILENETV3_3CLASS_V3_FP16`, 3.1 MB | 0.1 s |
+| [<img src="docs/images/screen-models.png" width="280" alt="Models screen: the registry search">](docs/images/screen-models.png) | **Models.** Searched the registry for "whisper tiny" (21 matches); `WHISPER_TINY` shows Loaded and that it fits. | the QVAC registry, 531 models | |
+| [<img src="docs/images/screen-status.png" width="280" alt="Status screen: device, capabilities, loaded models">](docs/images/screen-status.png) | **Status.** The worker's view of this Mac, its 19 capabilities and the 9 models loaded so far. | | |
+| [<img src="docs/images/screen-device.png" width="280" alt="Device screen: runs QVAC, measured">](docs/images/screen-device.png) | **Device.** What `QvacSupport` says about this Mac: runs QVAC, measured. | | |
+
+Not pictured: **Video**, because one clip takes about 14 minutes and at the screen's quick size most come out broken into blocks ([BENCHMARKS.md](docs/BENCHMARKS.md)); **World**, because ABot World's 13.4 GB of files were not on this Mac. Both screens are in the app.
+
+## Run it yourself on a Mac
+
+Needs an Apple silicon Mac with Flutter 3.47.9 and Xcode, and Node.js 22.21 or newer (only to download QVAC's runtime once). Each step says what you see when it worked.
+
+1. Get the code.
+   ```bash
+   git clone https://github.com/Liberalite/qvac_sdk.git
+   ```
+   ```bash
+   cd qvac_sdk && flutter pub get
+   ```
+   You see: `Got dependencies!`
+
+2. Install QVAC's runtime, pinned (once, about 30 s).
+   ```bash
+   cd packages/qvac && dart run qvac:install_runtime
+   ```
+   You see: `Ready: QVAC 0.26.0 in /Users/<you>/.qvac_sdk/runtime.`
+
+3. First chat, in the terminal, with `qvac_cli`. The first time, it downloads Llama 3.2 1B (773 MB) from QVAC's registry into `~/.qvac/models`.
+   ```bash
+   cd ../qvac_cli && dart run qvac_cli chat -m LLAMA_3_2_1B_INST_Q4_0 "Why run AI on the user's own device? One sentence."
+   ```
+   You see: a one-sentence answer, then a line such as `(31 tokens, 57 per second, first token in 283 ms)`.
+
+4. The same model from plain Dart.
+   ```bash
+   cd ../qvac && dart run example/qvac_chat.dart --model ~/.qvac/models/*_Llama-3.2-1B-Instruct-Q4_0.gguf "Why run AI on the user's own device? One sentence."
+   ```
+   You see: `worker up in ... ms`, `model loaded in ... ms`, the answer, then a line such as `31 tokens, 283.4 tok/s, first token 13 ms`.
+
+5. Pack the runtime the app carries (once, about 2 s, downloads nothing).
+   ```bash
+   dart run qvac:bundle_runtime
+   ```
+   You see: `Done in ... ms: /Users/<you>/.qvac_sdk/bundle/darwin-arm64`
+
+6. Start the example app.
+   ```bash
+   cd ../qvac_sdk/example && flutter run -d macos
+   ```
+   You see: the app's window, on the Chat screen.
+
+7. Chat in the app: press **Choose a file**, press Cmd+Shift+G, type `~/.qvac/models`, pick the file ending in `_Llama-3.2-1B-Instruct-Q4_0.gguf`, press **Load**, then type a message and press Enter.
+   You see: the answer streaming in, with tokens per second under it.
+
+Every other screen works the same way: pick it in the side menu, press **Run on this device**, then **Load**. Each loads its model from QVAC's registry and downloads it on first use; the button or the suggestion under the field shows its size.
+
 ## Packages
 
 | Package | For | What it gives you |

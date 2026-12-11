@@ -21,9 +21,11 @@ Future<void> main(List<String> args) async {
       client,
       option(args, '--model', 'TTS_MULTILINGUAL_SUPERTONIC3_Q4_0'),
       ModelType.tts,
-      config: {'ttsEngine': 'supertonic', 'language': 'en'},
+      // Supertonic takes its voice when it loads; the worker refuses one sent
+      // with the request.
+      config: {'ttsEngine': 'supertonic', 'language': 'en', 'voice': option(args, '--voice', 'F1')},
     );
-    final run = client.textToSpeech(modelId: id, text: text, voice: option(args, '--voice', 'F1'));
+    final run = client.textToSpeech(modelId: id, text: text);
     await for (final chunk in run.chunkStream) {
       stderr.write('\r  ${chunk.samples.length} samples');
     }

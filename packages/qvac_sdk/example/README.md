@@ -19,4 +19,6 @@ flutter run --release -d <iPhone> --dart-define=QVAC_MODEL=registry://hf/unsloth
 
 `flutter test integration_test -d <device>` starts the real worker in the app, sends a heartbeat and stops it, with no model.
 
+The screenshots in the repository's README come from the app itself: on macOS, `flutter test integration_test/on_device_test.dart -d macos --dart-define=QVAC_SHOWCASE=1 --plain-name showcase` opens each screen, loads its model, presses its button and saves a PNG of the result to the app's `tmp/showcase` folder. [`integration_test/showcase.dart`](integration_test/showcase.dart) lists the models and files it uses.
+
 The macOS target is sandboxed and carries its own runtime: the build phase `macos/embed_qvac_runtime.sh` copies `~/.qvac_sdk/bundle/darwin-arm64` (or `QVAC_BUNDLE_DIR`) into `Contents/Resources/qvac` and signs it with the app's identity; Bare inherits the sandbox (`macos/Runner/Bare.entitlements`). Put model files inside the app's container, `~/Library/Containers/io.github.liberalite.qvacSdkExample/Data/`, or load them from the QVAC registry.

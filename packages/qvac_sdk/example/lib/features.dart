@@ -328,7 +328,9 @@ class VoiceOutPage extends StatefulWidget {
 }
 
 class _VoiceOutPageState extends State<VoiceOutPage> {
-  late final speaker = QvacVoiceOutController(widget.connection, voice: widget.connection.onDevice ? 'F1' : null);
+  // Supertonic takes its voice when it loads (modelConfig below); the worker
+  // refuses a voice sent with each request for it.
+  late final speaker = QvacVoiceOutController(widget.connection);
   final text = TextEditingController(text: 'Hello! This voice was made on this device by QVAC.');
 
   @override
@@ -349,7 +351,9 @@ class _VoiceOutPageState extends State<VoiceOutPage> {
           QvacModelLoader(
             controller: speaker,
             initialSource: widget.connection.onDevice ? 'TTS_MULTILINGUAL_SUPERTONIC3_Q4_0' : 'tts',
-            modelConfig: widget.connection.onDevice ? {'ttsEngine': 'supertonic', 'language': 'en'} : null,
+            modelConfig: widget.connection.onDevice
+                ? {'ttsEngine': 'supertonic', 'language': 'en', 'voice': 'F1'}
+                : null,
           ),
           const SizedBox(height: 12),
           TextField(

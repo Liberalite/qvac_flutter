@@ -76,6 +76,12 @@ the owner approved on 2026-12-10, on an M5 Max (numbers in
   tried); Tether's trained size, 1280 x 704 and 121 frames, was not run.
 - Not checked: what the BCI model reads, since no recording of brain signals
   ships with QVAC (the calls ran on a made-up signal).
+- The example's Voice out screen and `example/qvac_speak.dart` sent the
+  voice (`F1`) with each request, and the worker refused every Supertonic
+  request ("only supported by Parler TTS and CosyVoice3 models"). They now
+  give it when the model loads, as the live tests do. Found by the new
+  showcase run (`--dart-define=QVAC_SHOWCASE=1`), which drives every screen
+  of the macOS app on its real model and saves the screenshots in the README.
 
 ## Unreleased: Flutter for every feature, the file picker, the federated split
 

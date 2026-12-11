@@ -15,6 +15,13 @@
 // into the app's container; the picture is drawn here, since the sandbox reads
 // no file outside the app. One file on purpose: on the desktop CI runners a
 // second integration test file fails to start the app again.
+//
+// With --dart-define=QVAC_LIVE_VIDEO=1 the video screen makes one clip with
+// Wan 2.2 TI2V 5B Turbo (16,340.5 MB, approved 2026-12-10), which must already
+// be in the app's model store (on macOS its container); it downloads nothing
+// and takes about 20 minutes on an M5 Max. The clip is saved to the app's
+// temporary folder, whose path it prints.
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -25,6 +32,7 @@ import 'package:qvac/io.dart' show QvacWorker;
 import 'package:qvac_sdk/qvac_sdk.dart';
 
 const _download = String.fromEnvironment('QVAC_LIVE_DOWNLOAD') == '1';
+const _video = String.fromEnvironment('QVAC_LIVE_VIDEO') == '1';
 
 void main() {
   IntegrationTestWidgetsFlutterBinding.ensureInitialized();
@@ -57,10 +65,10 @@ void main() {
 
   Future<void> show(WidgetTester tester, Widget view) => tester.pumpWidget(MaterialApp(home: Scaffold(body: view)));
 
-  Future<void> until(WidgetTester tester, bool Function() done) async {
+  Future<void> until(WidgetTester tester, bool Function() done, {int minutes = 5}) async {
     final clock = Stopwatch()..start();
     while (!done()) {
-      if (clock.elapsed > const Duration(minutes: 5)) fail('still waiting after 5 minutes');
+      if (clock.elapsed > Duration(minutes: minutes)) fail('still waiting after $minutes minutes');
       await tester.pump(const Duration(milliseconds: 100));
     }
     await tester.pump();
@@ -97,6 +105,43 @@ void main() {
     expect(find.textContaining('800 x 400 px in'), findsOneWidget);
     upscale.dispose();
   }, skip: !_download);
+
+  testWidgets(
+    'the video screen in the app: Wan 2.2 from its store, one clip with Tether\'s recipe',
+    (tester) async {
+      final connection = await connectQvac(allowUntested: true);
+      addTearDown(connection.close);
+      final video = QvacVideoController(connection);
+      addTearDown(video.dispose);
+      String? saved;
+      await show(
+        tester,
+        QvacVideoView(
+          controller: video,
+          onSave: (name, bytes) async {
+            saved = (File('${Directory.systemTemp.path}/$name')..writeAsBytesSync(bytes)).path;
+            return null;
+          },
+        ),
+      );
+      expect(find.text(QvacVideoView.expectedTime), findsOneWidget);
+      await tester.tap(find.textContaining('Load Wan 2.2 ('));
+      await until(tester, () => !video.busy, minutes: 10);
+      expect(video.error, isNull, reason: 'the fit check and the load');
+      final clock = Stopwatch()..start();
+      await tester.tap(find.widgetWithText(FilledButton, 'Make video'));
+      await until(tester, () => video.video != null || video.error != null, minutes: 40);
+      debugPrint('live video screen: ${clock.elapsed.inSeconds} s; ${video.stats?.raw}');
+      expect(video.error, isNull);
+      expect(video.stats?.videoFrames, QvacVideoController.wanFrames);
+      await tester.tap(find.text('Save video'));
+      await tester.pumpAndSettle();
+      debugPrint('live video screen: saved $saved');
+      expect(saved, isNotNull);
+    },
+    skip: !_video,
+    timeout: const Timeout(Duration(minutes: 55)),
+  );
 }
 
 /// A [width] x [height] PNG: a sky, a sun and a hill.

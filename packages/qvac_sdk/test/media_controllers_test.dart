@@ -417,7 +417,7 @@ void main() {
   });
 
   group('video and worlds', () {
-    test('Wan 2.2: three files checked as one load, then the clip with its steps', () async {
+    test('Wan 2.2: three files checked as one load, then the clip with Tether\'s Turbo recipe', () async {
       final worker = FakeWorker(
         reply: baseReply,
         frames: (_) => [
@@ -426,25 +426,46 @@ void main() {
           {
             'type': 'videoStream',
             'done': true,
-            'stats': {'videoFrames': 17, 'width': 480, 'height': 832},
+            'stats': {'videoFrames': 49, 'width': 640, 'height': 352},
           },
         ],
       );
       final c = QvacVideoController(onDevice(worker));
+      expect(c.isWan, isFalse);
       await c.loadWan();
+      expect(c.isWan, isTrue);
       final fit = (worker.sent.first['models'] as List).single as Map;
       expect((fit['modelSrc'] as Map)['name'], 'WAN2_2_TI2V_5B_Q5_K_S');
       expect(fit['modelConfig'], worker.sent[1]['modelConfig']);
       expect(worker.sent[1]['modelSrc'], QvacModels.WAN2_2_TI2V_5B_Q5_K_S.src);
-      expect((worker.sent[1]['modelConfig'] as Map)['mode'], 'video');
+      // As Tether's example (diffusion-txt2vid-wan22.js) loads it.
+      expect(worker.sent[1]['modelConfig'], {
+        'mode': 'video',
+        't5XxlModelSrc': QvacModels.UMT5_XXL_FP16.src,
+        'vaeModelSrc': QvacModels.WAN_2_2_COMFYUI_REPACKAGED_VAE.src,
+        'device': 'gpu',
+        'threads': 4,
+        'diffusionFlashAttention': true,
+        'offloadToCpu': true,
+        'vaeTiling': true,
+      });
       final fractions = <double?>[];
       c.addListener(() => fractions.add(c.fraction));
-      await c.generate('waves', frames: 17, fps: 16);
-      expect(worker.sent.last['mode'], 'txt2vid');
-      expect(worker.sent.last['videoFrames'], 17);
+      await c.generate('waves');
+      final run = worker.sent.last;
+      expect(run['mode'], 'txt2vid');
+      // At 17 frames the clip comes out smeared; Turbo runs 4 steps, guidance 1.
+      expect(
+        [run['videoFrames'], run['fps'], run['width'], run['height'], run['steps'], run['cfgScale'], run['flowShift']],
+        [49, 24.0, 640, 352, 4, 1.0, 5.0],
+      );
+      expect(run['negativePrompt'], QvacVideoController.wanNegativePrompt);
       expect(fractions, contains(0.25));
       expect(utf8.decode(c.video!), 'RIFF....AVI ');
-      expect(c.stats?.videoFrames, 17);
+      expect(c.stats?.videoFrames, 49);
+
+      await c.generate('waves', frames: 81, steps: 8);
+      expect([worker.sent.last['videoFrames'], worker.sent.last['steps']], [81, 8]);
 
       await c.generate('waves', initImage: _png);
       expect(worker.sent.last['mode'], 'img2vid');

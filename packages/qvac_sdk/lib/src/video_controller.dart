@@ -6,10 +6,12 @@ import 'feature_controller.dart';
 
 /// Video on this device (`video`): text to video, or an image set in motion.
 ///
-/// [loadWan] loads Wan 2.2 TI2V 5B from the QVAC registry: three files,
-/// 16.3 GB, checked for fit together first, so a device without the memory
-/// for it is told so before anything is downloaded. Desktop-class machines
-/// only, in practice. A QVAC server does not offer this.
+/// [loadWan] loads Wan 2.2 TI2V 5B Turbo from the QVAC registry: three
+/// files, 16.3 GB, checked for fit together first, so a device without the
+/// memory for it is told so before anything is downloaded. Desktop-class
+/// machines only, in practice: a clip took 16 to 20 minutes on an Apple M5
+/// Max. It makes video from text only; a start image needs a CLIP vision file
+/// that is not in its set. A QVAC server does not offer this.
 class QvacVideoController extends QvacFeatureController {
   QvacVideoController(super.connection);
 
@@ -27,6 +29,32 @@ class QvacVideoController extends QvacFeatureController {
     'vaeModelSrc': QvacModels.WAN_2_2_COMFYUI_REPACKAGED_VAE,
   };
 
+  // How Tether's Wan 2.2 example (`@qvac/sdk` dist/examples/
+  // diffusion-txt2vid-wan22.js) loads and runs this Turbo model, at the
+  // cheaper shape it names: 640 x 352, 49 frames. At 17 frames the clip
+  // comes out smeared; at 49, 4 of the 5 prompt and seed pairs tried came out
+  // broken into blocks, whatever the load options (docs/BENCHMARKS.md).
+  // Tether's trained shape, 1280 x 704 and 121 frames, was not run.
+  static const _wanLoad = <String, Object?>{
+    'device': 'gpu',
+    'threads': 4,
+    'diffusionFlashAttention': true,
+    'offloadToCpu': true,
+    'vaeTiling': true,
+  };
+
+  /// The clip a Wan 2.2 run makes unless asked otherwise: [wanFrames] frames
+  /// at [wanFps] (about 2 s), [wanWidth] x [wanHeight], [wanSteps] steps
+  /// with guidance [wanCfgScale] and flow shift [wanFlowShift].
+  static const wanFrames = 49, wanWidth = 640, wanHeight = 352, wanSteps = 4;
+  static const wanFps = 24.0, wanCfgScale = 1.0, wanFlowShift = 5.0;
+  static const wanNegativePrompt =
+      'flickering, temporal jitter, morphing, duplicated subject, warped geometry, '
+      'distorted anatomy, blurry details, low resolution, text, watermark, logo';
+
+  /// Whether the loaded model is Wan 2.2, from [loadWan].
+  bool get isWan => modelSource == wan.name;
+
   /// The step the running video is on.
   VideoProgressTick? step;
 
@@ -40,16 +68,19 @@ class QvacVideoController extends QvacFeatureController {
     _ => null,
   };
 
-  /// Loads Wan 2.2 from the QVAC registry ([wan] and [wanParts]).
+  /// Loads Wan 2.2 from the QVAC registry ([wan] and [wanParts]), as Tether's
+  /// example loads it.
   Future<void> loadWan() => loadParts(
     model: wan,
-    modelConfig: {'mode': 'video', for (final MapEntry(:key, :value) in wanParts.entries) key: value.src},
+    modelConfig: {'mode': 'video', for (final MapEntry(:key, :value) in wanParts.entries) key: value.src, ..._wanLoad},
     label: wan.name,
   );
 
-  /// Makes a video from [prompt]: [frames] long (4k+1 for most models, such
-  /// as 17), at [fps]. With [initImage] (PNG or JPEG bytes) it sets that
-  /// image in motion.
+  /// Makes a video from [prompt]: [frames] long (4k+1 for most models), at
+  /// [fps]. With [initImage] (PNG or JPEG bytes) it sets that image in
+  /// motion, on a model that can. On Wan 2.2 ([isWan]) every value left out
+  /// is Tether's Turbo recipe ([wanFrames] and the rest); on another model it
+  /// is the worker's default.
   Future<void> generate(
     String prompt, {
     int? frames,
@@ -57,23 +88,30 @@ class QvacVideoController extends QvacFeatureController {
     int? width,
     int? height,
     int? steps,
+    double? cfgScale,
+    double? flowShift,
+    String? negativePrompt,
     int? seed,
     List<int>? initImage,
   }) async {
     if (prompt.trim().isEmpty) return;
     step = null;
+    final wanRun = isWan;
     final done = await runCall(
       (client, id) => client.video(
         modelId: id,
         prompt: prompt.trim(),
         mode: initImage == null ? 'txt2vid' : 'img2vid',
-        videoFrames: frames,
-        fps: fps,
-        width: width,
-        height: height,
-        steps: steps,
+        negativePrompt: negativePrompt ?? (wanRun ? wanNegativePrompt : null),
+        videoFrames: frames ?? (wanRun ? wanFrames : null),
+        fps: fps ?? (wanRun ? wanFps : null),
+        width: width ?? (wanRun ? wanWidth : null),
+        height: height ?? (wanRun ? wanHeight : null),
+        steps: steps ?? (wanRun ? wanSteps : null),
+        cfgScale: cfgScale ?? (wanRun ? wanCfgScale : null),
         seed: seed,
         initImage: initImage,
+        options: {'flowShift': ?(flowShift ?? (wanRun ? wanFlowShift : null))},
       ),
       onItem: (tick) => step = tick,
     );
